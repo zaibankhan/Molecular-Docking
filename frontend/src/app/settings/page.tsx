@@ -97,7 +97,7 @@ export default function SettingsPage() {
       if (confirmAction === "signout") {
         await signOut();
         toast.success("Signed out.");
-        router.push("/login");
+        router.push("/dashboard");
         router.refresh();
       } else if (confirmAction === "others") {
         await signOut("others");

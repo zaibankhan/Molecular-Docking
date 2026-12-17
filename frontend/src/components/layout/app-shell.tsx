@@ -50,7 +50,7 @@ export function AppShell({
     try {
       await signOut();
       toast.success("Signed out.");
-      router.push("/login");
+      router.push("/dashboard");
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not sign out.");
@@ -130,10 +130,8 @@ export function AppShell({
             <div className="flex items-center gap-2">
               {actions}
               <ThemeToggle />
-              {user ? (
+              {user && (
                 <button className="btn-secondary hidden sm:inline-flex" onClick={() => void handleSignOut()}>Sign out</button>
-              ) : (
-                <Link className="btn-secondary" href="/login">Sign in</Link>
               )}
             </div>
           </header>

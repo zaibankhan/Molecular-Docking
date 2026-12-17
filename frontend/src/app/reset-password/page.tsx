@@ -59,7 +59,7 @@ export default function ResetPasswordPage() {
       }
       toast.success("Password updated. Please sign in.");
       await supabase.auth.signOut();
-      router.push("/login");
+      router.push("/dashboard");
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Password update failed. Check your connection.");

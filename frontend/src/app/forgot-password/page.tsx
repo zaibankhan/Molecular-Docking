@@ -75,7 +75,7 @@ export default function ForgotPasswordPage() {
         )}
 
         <p className="mt-5 text-sm muted">
-          <Link href="/login" className="text-brand-700 hover:underline dark:text-brand-100">Back to sign in</Link>
+          <Link href="/dashboard" className="text-brand-700 hover:underline dark:text-brand-100">Back to dashboard</Link>
         </p>
       </div>
     </main>

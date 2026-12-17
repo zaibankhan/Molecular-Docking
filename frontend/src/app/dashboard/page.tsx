@@ -13,12 +13,18 @@ import {
   Plus,
   RefreshCw,
   AlertCircle,
+  AlignLeft,
+  BarChart3,
+  History,
+  Settings,
+  User,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth-provider";
 import { getDockingHistory, getHealth, type ApiJob } from "@/lib/api";
 import { AppShell } from "@/components/layout/app-shell";
 import { RequireAuth } from "@/components/auth/require-auth";
+import { BackendConfigNotice } from "@/components/backend-config-notice";
 import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -33,8 +39,19 @@ function displayName(user: { email?: string | null; user_metadata?: Record<strin
   return "Researcher";
 }
 
+const tools = [
+  { href: "/docking", label: "Molecular Docking Workspace", description: "Prepare and submit docking jobs.", icon: FlaskConical },
+  { href: "/sequence-lab?tool=blastp", label: "Protein BLAST", description: "Search protein sequences.", icon: Dna },
+  { href: "/sequence-lab?tool=blastn", label: "Nucleotide BLAST", description: "Search nucleotide sequences.", icon: Activity },
+  { href: "/sequence-lab?tool=msa", label: "Multiple Sequence Alignment (MSA)", description: "Align multiple sequences.", icon: AlignLeft },
+  { href: "/results", label: "Results", description: "Review docking output and structures.", icon: BarChart3 },
+  { href: "/history", label: "History", description: "Browse docking job records.", icon: History },
+  { href: "/profile", label: "Profile", description: "View the current session profile.", icon: User },
+  { href: "/settings", label: "Settings", description: "Manage preferences and session settings.", icon: Settings },
+];
+
 export default function DashboardPage() {
-  const { user, session, configured } = useAuth();
+  const { user, session } = useAuth();
   const [health, setHealth] = useState<"checking" | "online" | "offline">("checking");
   const [jobs, setJobs] = useState<ApiJob[]>([]);
   const [loading, setLoading] = useState(true);
@@ -90,6 +107,7 @@ export default function DashboardPage() {
         }
       >
         <div className="space-y-6">
+          <BackendConfigNotice />
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <p className="text-sm text-brand-700 dark:text-brand-100 font-medium">Welcome back</p>
@@ -97,7 +115,9 @@ export default function DashboardPage() {
                 {displayName(user)}’s workspace
               </h2>
               <p className="mt-1 text-sm muted">
-                Real-time overview from the MolDock backend{configured ? " using your authenticated session." : " (local dev mode)."}
+                {user
+                  ? "Your authenticated MolDock workspace."
+                  : "Public workspace preview. Personal records and protected backend actions require authentication."}
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
@@ -112,7 +132,7 @@ export default function DashboardPage() {
               <div>
                 <div className="font-medium">Could not load dashboard data</div>
                 <div className="mt-0.5">{error}</div>
-                <div className="mt-1 text-xs opacity-80">Check NEXT_PUBLIC_API_URL and backend availability. If backend auth is required, sign in with a configured MolDock Supabase project.</div>
+                <div className="mt-1 text-xs opacity-80">Check NEXT_PUBLIC_API_URL and backend availability. Personal records require an authenticated session; backend authorization is not disabled.</div>
               </div>
             </div>
           )}
@@ -131,6 +151,24 @@ export default function DashboardPage() {
               </>
             )}
           </div>
+
+          <section>
+            <div className="mb-4">
+              <h3 className="text-base font-semibold">All tools</h3>
+              <p className="mt-1 text-sm muted">Open a workspace. Protected backend capabilities may be unavailable without an authenticated session or a configured service.</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {tools.map(({ href, label, description, icon: Icon }) => (
+                <Link key={href} href={href} className="panel p-4 transition-colors hover:border-brand-500/40 hover:bg-slate-50 dark:hover:bg-slate-900/40">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-slate-800 dark:text-brand-100">
+                    <Icon size={18} />
+                  </div>
+                  <div className="mt-3 font-medium">{label}</div>
+                  <div className="mt-1 text-xs muted">{description}</div>
+                </Link>
+              ))}
+            </div>
+          </section>
 
           <div className="grid gap-6 xl:grid-cols-3">
             <div className="panel p-6 xl:col-span-2">

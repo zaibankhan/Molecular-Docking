@@ -3,3 +3,45 @@ __pycache__/
 .pytest_cache/
 runs/
 .ipynb_checkpoints/
+
+# Local repository archives
+.git.zip
+
+# Environment files; retain safe example templates
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Dependencies and framework build output
+**/node_modules/
+**/.next/
+
+# Local SQLite databases and journals
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.sqlite-journal
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+
+# Temporary files, backups, and logs
+*.tmp
+*.temp
+*.bak
+*.old
+*.orig
+*.rej
+*.swp
+*.swo
+*~
+*.log
+
+# Operating-system generated files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini

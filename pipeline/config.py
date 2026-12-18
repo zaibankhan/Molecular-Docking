@@ -32,6 +32,7 @@ class DockingConfig:
 
     # Prep knobs
     ph: float = 7.4
+    swissmodel: Optional[dict] = None
 
     # Memoized resolved output directory (avoid creating multiple dirs).
     _out: Optional[Path] = field(default=None, repr=False)

@@ -50,6 +50,7 @@ def run(cfg: DockingConfig, verbose: bool = False) -> dict:
         explicit_center=cfg.box_center,
         explicit_size=cfg.box_size,
         center_source=cfg.box_source,
+        receptor_pdbqt=files.receptor_pdbqt,
     )
 
     # --- Stage 4: docking ---

@@ -6,6 +6,7 @@ early with helpful messages.
 """
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -49,22 +50,27 @@ def _pkg_version(name: str) -> Optional[str]:
 def _find_vina_candidates(project_root: Path) -> list[str]:
     """Return a ranked list of candidate vina executable paths."""
     candidates: list[str] = []
-    # 1. Explicit bundled binary.
-    for name in ("vina.exe", "vina"):
+    configured = os.environ.get("VINA_PATH")
+    if configured:
+        candidates.append(configured)
+    names = ("vina.exe", "vina") if sys.platform == "win32" else ("vina",)
+    for name in names:
         p = project_root / "bin" / name
         if p.exists():
             candidates.append(str(p))
-    # 2. On PATH.
     found = shutil.which("vina")
     if found:
         candidates.append(found)
-    # 3. Common install locations.
-    common = [
-        r"C:\Program Files\AutoDock Vina\vina.exe",
-        r"C:\Program Files (x86)\AutoDock Vina\vina.exe",
-        r"C:\AutoDockVina\vina.exe",
-        r"C:\vina\vina.exe",
-    ]
+    common = (
+        [
+            r"C:\Program Files\AutoDock Vina\vina.exe",
+            r"C:\Program Files (x86)\AutoDock Vina\vina.exe",
+            r"C:\AutoDockVina\vina.exe",
+            r"C:\vina\vina.exe",
+        ]
+        if sys.platform == "win32"
+        else []
+    )
     for c in common:
         if Path(c).exists():
             candidates.append(c)

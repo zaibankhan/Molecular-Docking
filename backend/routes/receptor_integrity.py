@@ -3,7 +3,8 @@ from __future__ import annotations
 import math
 import re
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+import httpx
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
 from ..auth import AuthManager, get_auth_manager
 
@@ -66,23 +67,35 @@ def _analyze_pdb(text: str) -> dict:
 @router.post("/api/receptor/check-chain-integrity")
 async def check_uploaded_receptor_integrity(
     request: Request,
-    receptor_file: UploadFile = File(...),
+    receptor_file: UploadFile | None = File(default=None),
+    pdb_id: str | None = Form(default=None),
 ):
     auth: AuthManager = get_auth_manager(request.app)
     await auth.current_user(request.headers.get("authorization"))
-    if not receptor_file.filename or not receptor_file.filename.lower().endswith(".pdb"):
-        raise HTTPException(status_code=400, detail="Upload a .pdb receptor file.")
-    chunks = []
-    total = 0
-    while chunk := await receptor_file.read(1024 * 1024):
-        total += len(chunk)
-        if total > _MAX_PDB_BYTES:
-            raise HTTPException(status_code=413, detail="PDB file exceeds the 100 MB upload limit.")
-        chunks.append(chunk)
-    if not total:
-        raise HTTPException(status_code=400, detail="The uploaded PDB file is empty.")
-    try:
+    if receptor_file is not None:
+        if not receptor_file.filename or not receptor_file.filename.lower().endswith(".pdb"):
+            raise HTTPException(status_code=400, detail="Upload a .pdb receptor file.")
+        chunks = []
+        total = 0
+        while chunk := await receptor_file.read(1024 * 1024):
+            total += len(chunk)
+            if total > _MAX_PDB_BYTES:
+                raise HTTPException(status_code=413, detail="PDB file exceeds the 100 MB upload limit.")
+            chunks.append(chunk)
+        if not total:
+            raise HTTPException(status_code=400, detail="The uploaded PDB file is empty.")
         text = b"".join(chunks).decode("utf-8", errors="replace")
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail="Could not read the uploaded PDB file.") from exc
+    elif pdb_id and re.fullmatch(r"[A-Za-z0-9]{4}", pdb_id.strip()):
+        code = pdb_id.strip().upper()
+        try:
+            async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+                response = await client.get(f"https://files.rcsb.org/download/{code}.pdb")
+                response.raise_for_status()
+                text = response.text
+        except httpx.HTTPError as exc:
+            raise HTTPException(status_code=502, detail=f"Could not retrieve PDB {code} from RCSB.") from exc
+        if "ATOM  " not in text and "HETATM" not in text:
+            raise HTTPException(status_code=404, detail=f"RCSB did not return a valid PDB structure for {code}.")
+    else:
+        raise HTTPException(status_code=400, detail="Provide either an uploaded PDB file or a valid 4-character PDB ID.")
     return _analyze_pdb(text)

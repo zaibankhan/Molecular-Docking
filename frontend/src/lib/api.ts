@@ -45,10 +45,7 @@ export function getSupabaseConfigurationMessage() {
   if (missing.length) {
     return `Supabase Auth is not configured. Set ${missing.join(" and ")} in the frontend environment.`;
   }
-  try {
-    const parsed = new URL(url!);
-    if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname) throw new Error();
-  } catch {
+  if (!/^https?:\/\/[^\s/?#]+(?:[/?#]|$)/i.test(url!)) {
     return "NEXT_PUBLIC_SUPABASE_URL must be a valid HTTP(S) URL for the new MolDock Supabase project.";
   }
   return null;
@@ -58,12 +55,11 @@ export function getApiConfigurationMessage() {
   const url = process.env.NEXT_PUBLIC_API_URL?.trim();
   // An empty API URL means same-origin routing through Vercel Services.\n  if (!url) return null;
   try {
-    const parsed = new URL(url);
-    if (["http:", "https:"].includes(parsed.protocol) && parsed.hostname) return null;
+    getApiBaseUrl();
+    return null;
   } catch {
-    return "Backend API URL is invalid. Set NEXT_PUBLIC_API_URL to a valid HTTP(S) URL.";
+    return "Backend API URL is invalid. Leave NEXT_PUBLIC_API_URL empty for same-origin routing, or provide a full HTTP(S) URL.";
   }
-  return "Backend API URL is invalid. Set NEXT_PUBLIC_API_URL to a valid HTTP(S) URL.";
 }
 
 async function parseResponse(res: Response) {

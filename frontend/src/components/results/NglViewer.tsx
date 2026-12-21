@@ -11,6 +11,7 @@ type Props = {
   ligandRepresentation: "ball+stick" | "stick" | "spacefill";
   background: string;
   showSurface: boolean;
+  interactionContacts?: Array<{ type?: string; receptor_coord?: number[] | null; ligand_coord?: number[] | null }>;
 };
 
 export default function NglViewer({
@@ -22,6 +23,7 @@ export default function NglViewer({
   ligandRepresentation,
   background,
   showSurface,
+  interactionContacts = [],
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [stageReady, setStageReady] = useState(false);
@@ -32,6 +34,8 @@ export default function NglViewer({
   const receptorRef = useRef<any>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const ligandRef = useRef<any>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const interactionShapeRef = useRef<any>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -148,6 +152,39 @@ export default function NglViewer({
     void load();
     return () => { cancelled = true; };
   }, [ligandPdb, ligandFormat, ligandRepresentation, stageReady]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !stageReady) return;
+    if (interactionShapeRef.current) {
+      stage.removeComponent(interactionShapeRef.current);
+      interactionShapeRef.current = null;
+    }
+    const valid = interactionContacts.filter((item) =>
+      Array.isArray(item.receptor_coord) && item.receptor_coord.length === 3 &&
+      Array.isArray(item.ligand_coord) && item.ligand_coord.length === 3 &&
+      [...item.receptor_coord, ...item.ligand_coord].every((v) => typeof v === "number" && Number.isFinite(v))
+    );
+    if (!valid.length) return;
+    void import("ngl").then((NGL) => {
+      if (stageRef.current !== stage) return;
+      // NGL Shape draws exact backend-reported atom-to-atom contact segments.
+      const shape = new (NGL as any).Shape("backend interaction contacts");
+      for (const item of valid) {
+        const color = item.type === "hydrophobic" ? 0xeab308 : item.type === "salt bridge" ? 0xa855f7 : 0x38bdf8;
+        shape.addCylinder(item.receptor_coord, item.ligand_coord, color, 0.08);
+      }
+      const component = stage.addComponentFromObject(shape);
+      component.addRepresentation("buffer");
+      interactionShapeRef.current = component;
+    }).catch(() => setViewerError("Interaction overlays could not be rendered."));
+    return () => {
+      if (interactionShapeRef.current && stageRef.current === stage) {
+        stage.removeComponent(interactionShapeRef.current);
+        interactionShapeRef.current = null;
+      }
+    };
+  }, [interactionContacts, stageReady, receptorPdb, ligandPdb]);
 
   return (
     <div className="relative">

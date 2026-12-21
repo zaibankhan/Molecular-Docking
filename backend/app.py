@@ -11,6 +11,7 @@ from .db import Database
 from .jobs import JobManager
 from .routes.docking import router as docking_router
 from .routes.health import router as health_router
+from .routes.receptor_integrity import router as receptor_integrity_router
 from .routes.seqlab import router as seqlab_router
 from .settings import load_settings
 from .supabase_client import SupabaseRest
@@ -64,6 +65,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(health_router)
+    app.include_router(receptor_integrity_router)
     app.include_router(docking_router)
     app.include_router(seqlab_router)
     return app

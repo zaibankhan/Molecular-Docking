@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -31,6 +32,19 @@ _STATIC_DIR = _HERE / "static"
 _RUNS_BASE = Path("runs")
 
 dapp = FastAPI(title="Molecular Docking Pipeline", version="1.4.0")
+
+# Allow the Next.js development frontend to call this local API.
+# Keep this list explicit; do not use wildcard origins with credentials.
+dapp.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 dapp.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 

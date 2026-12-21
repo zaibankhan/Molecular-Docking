@@ -16,16 +16,17 @@ type IntegrityResult = {
   method: string;
 };
 
-export function UploadedReceptorIntegrityCheck({ file, token }: { file: File | null; token: string | null }) {
+export function UploadedReceptorIntegrityCheck({ file, pdbId, token }: { file: File | null; pdbId: string; token: string | null }) {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<IntegrityResult | null>(null);
 
   async function checkIntegrity() {
-    if (!file) {
-      toast.error("Upload a receptor PDB file first.");
+    const normalizedPdbId = pdbId.trim().toUpperCase();
+    if (!file && !/^[A-Z0-9]{4}$/.test(normalizedPdbId)) {
+      toast.error("Upload a PDB file or enter a valid 4-character PDB ID.");
       return;
     }
-    if (!file.name.toLowerCase().endsWith(".pdb") || file.size === 0 || file.size > 100 * 1024 * 1024) {
+    if (file && (!file.name.toLowerCase().endsWith(".pdb") || file.size === 0 || file.size > 100 * 1024 * 1024)) {
       toast.error("Select a non-empty .pdb file under 100 MB.");
       return;
     }
@@ -33,7 +34,8 @@ export function UploadedReceptorIntegrityCheck({ file, token }: { file: File | n
     setResult(null);
     try {
       const body = new FormData();
-      body.append("receptor_file", file);
+      if (file) body.append("receptor_file", file);
+      else body.append("pdb_id", normalizedPdbId);
       const data = await apiFetch<IntegrityResult>("/api/receptor/check-chain-integrity", { method: "POST", body }, token);
       setResult(data);
     } catch (error) {
@@ -45,10 +47,11 @@ export function UploadedReceptorIntegrityCheck({ file, token }: { file: File | n
 
   return (
     <div className="mt-4 rounded-xl border border-slate-200/70 dark:border-slate-700 p-4 space-y-3">
-      <button type="button" className="btn-secondary !py-2" onClick={checkIntegrity} disabled={!file || loading}>
+      <button type="button" className="btn-secondary !py-2" onClick={checkIntegrity} disabled={(!file && !/^[A-Za-z0-9]{4}$/.test(pdbId.trim())) || loading}>
         {loading ? <><Loader2 size={16} className="inline mr-2 animate-spin" />Checking...</> : "Check Receptor Chain Integrity"}
       </button>
-      {!file && <p className="text-xs muted">Upload a PDB file to enable chain integrity analysis.</p>}
+      {!file && !pdbId.trim() && <p className="text-xs muted">Upload a PDB file or enter a PDB ID to enable chain integrity analysis.</p>}
+      {pdbId.trim() && !file && <p className="text-xs muted">The structure will be retrieved from RCSB PDB for analysis.</p>}
       {result && (
         <div className={`rounded-lg p-4 ${result.chain_break_detected ? "border border-amber-400/50 bg-amber-50/70 dark:bg-amber-950/20" : "border border-emerald-400/50 bg-emerald-50/70 dark:bg-emerald-950/20"}`}>
           <div className="flex items-center gap-2 font-semibold">

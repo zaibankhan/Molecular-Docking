@@ -1,12 +1,8 @@
 export function getApiBaseUrl() {
   const url = process.env.NEXT_PUBLIC_API_URL?.trim();
-  if (!url) {
-    throw new ApiError(
-      "Backend API is not configured. Set NEXT_PUBLIC_API_URL in the frontend environment.",
-      0,
-      "configuration"
-    );
-  }
+  // In the unified Vercel Services deployment, /api is routed to FastAPI
+  // on the same origin. Set NEXT_PUBLIC_API_URL only for a separate API host.
+  if (!url) return "";
   try {
     const parsed = new URL(url);
     if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname) throw new Error();
@@ -63,7 +59,7 @@ export function getSupabaseConfigurationMessage() {
 
 export function getApiConfigurationMessage() {
   const url = process.env.NEXT_PUBLIC_API_URL?.trim();
-  if (!url) return "Backend API is not configured. Set NEXT_PUBLIC_API_URL in the frontend environment.";
+  // An empty API URL means same-origin routing through Vercel Services.\n  if (!url) return null;
   try {
     const parsed = new URL(url);
     if (["http:", "https:"].includes(parsed.protocol) && parsed.hostname) return null;
@@ -141,7 +137,7 @@ export async function runMsa(formData: FormData, token?: string | null) {
   return apiFetch<Record<string, unknown>>("/api/msa", { method: "POST", body: formData }, token);
 }
 export function downloadUrl(path: string) {
-  const base = new URL(getApiBaseUrl());
+  const base = new URL(getApiBaseUrl() || window.location.origin);
   const url = new URL(path, base);
   if (url.origin !== base.origin) {
     throw new ApiError("Refused a download URL outside the configured backend.", 0, "unsafe_download_url");

@@ -123,3 +123,35 @@ class TestAdmetLite:
     def test_invalid_smiles(self):
         res = analysis.admet_lite("not-a-smiles")
         assert "error" in res
+
+class TestPdbqtInteractionAnalysis:
+    @staticmethod
+    def _atom(serial, name, resname, resnum, xyz, charge, atom_type):
+        x, y, z = xyz
+        return (
+            f"ATOM  {serial:5d} {name:<4s} {resname:>3s} A{resnum:4d}    "
+            f"{x:8.3f}{y:8.3f}{z:8.3f}{1.0:6.2f}{0.0:6.2f}"
+            f"{charge:6.3f}  {atom_type:>2s}"
+        )
+
+    def test_autodock_atom_types_are_normalized(self, tmp_path):
+        receptor_path = tmp_path / "receptor.pdbqt"
+        receptor_path.write_text(
+            self._atom(1, "OD1", "ASP", 10, (0, 0, 0), -0.7, "OA") + "\\n"
+            + self._atom(2, "CA", "ALA", 11, (1, 0, 0), 0.1, "C") + "\\n"
+        )
+        atoms = analysis.parse_receptor_pdbqt(receptor_path)
+        assert [atom.element for atom in atoms] == ["O", "C"]
+        assert atoms[0].atom_type == "OA"
+
+    def test_interactions_include_exact_atom_coordinates(self):
+        receptor = [analysis.ReceptorAtom(1, "O", (0.0, 0.0, 0.0), 10, "ASP", "A", charge=-0.7, atom_type="OA")]
+        ligand = [analysis.LigandAtom(1, "N", (2.8, 0.0, 0.0), charge=0.7, atom_type="N")]
+        records = analysis.map_interactions(receptor, ligand)
+        assert len(records) == 1
+        payload = records[0].to_dict()
+        assert payload["type"] == "salt bridge"
+        assert payload["receptor_atom_idx"] == 1
+        assert payload["ligand_atom_idx"] == 1
+        assert payload["receptor_coord"] == [0.0, 0.0, 0.0]
+        assert payload["ligand_coord"] == [2.8, 0.0, 0.0]

@@ -34,6 +34,65 @@ class ReceptorError(RuntimeError):
     pass
 
 
+# Maximum heavy-atom bond count per element (used to prune spurious bonds
+# introduced by distance-based bonding when parsing older/irregular PDBs).
+_MAX_VALENCE = {
+    "H": 1, "C": 4, "N": 3, "O": 2, "S": 2, "P": 3,
+    "F": 1, "Cl": 1, "Br": 1, "I": 1,
+}
+
+
+def _prune_overbonded_atoms(mol: Chem.Mol, prune_h: bool = False) -> Chem.Mol:
+    """Remove the longest bonds on atoms that exceed their allowed valence.
+
+    Some PDB coordinates (e.g. old real-space-refined structures) contain atoms
+    closer than normal bonding distance, so RDKit's distance-based bond inference
+    creates spurious bonds that would fail strict sanitization. We keep the
+    shortest bonds (the real ones) and drop the extras. Returns a new mol.
+    """
+    remove = []
+    conf = mol.GetConformer()
+    for atom in mol.GetAtoms():
+        if atom.GetSymbol() == "H" and not prune_h:
+            continue
+        cap = _MAX_VALENCE.get(atom.GetSymbol(), 4)
+        nbrs = atom.GetNeighbors()
+        if len(nbrs) <= cap:
+            continue
+        idx = atom.GetIdx()
+        pos = conf.GetAtomPosition(idx)
+        scored = sorted(
+            nbrs,
+            key=lambda n: (
+                conf.GetAtomPosition(n.GetIdx()).Distance(pos),
+                n.GetIdx(),
+            ),
+            reverse=True,
+        )
+        for extra in scored[: len(nbrs) - cap]:
+            remove.append((idx, extra.GetIdx()))
+    if not remove:
+        return mol
+    rw = Chem.RWMol(mol)
+    for i, j in remove:
+        if rw.GetBondBetweenAtoms(i, j) is not None:
+            rw.RemoveBond(i, j)
+    return rw.GetMol()
+
+
+def _parse_receptor_pdb(path: Path) -> Chem.Mol:
+    """Parse a PDB file leniently, tolerating irregular geometries."""
+    mol = Chem.MolFromPDBFile(str(path), removeHs=False, sanitize=False)
+    if mol is None:
+        raise ReceptorError(f"Could not parse receptor PDB: {path}")
+    mol = _prune_overbonded_atoms(mol)
+    try:
+        Chem.SanitizeMol(mol, Chem.SANITIZE_ALL ^ Chem.SANITIZE_PROPERTIES)
+    except Exception as exc:
+        LOG.warning("Receptor sanitize (lenient) reported: %s", exc)
+    return mol
+
+
 def resolve_receptor_source(receptor: str, cwd: Optional[Path] = None) -> tuple[Optional[Path], Optional[str]]:
     """Resolve receptor input to (file_path_or_None, pdb_id_or_None)."""
     cwd = cwd or Path.cwd()
@@ -84,7 +143,7 @@ def clean_receptor_mol(mol: Chem.Mol) -> Chem.Mol:
         rmmol.RemoveAtom(idx)
     cleaned = rmmol.GetMol()
     try:
-        Chem.SanitizeMol(cleaned)
+        Chem.SanitizeMol(cleaned, Chem.SANITIZE_ALL ^ Chem.SANITIZE_PROPERTIES)
     except Exception:
         pass
     LOG.info("Removed %d water/hetero atoms.", len(remove_idx))
@@ -121,16 +180,12 @@ def clean_pdb_to_file(
     if file_path is not None:
         if file_path.stat().st_size == 0:
             raise ReceptorError(f"Receptor file is empty (0 bytes): {file_path}")
-        mol = Chem.MolFromPDBFile(str(file_path), removeHs=False, sanitize=True)
-        if mol is None:
-            raise ReceptorError(f"Could not parse receptor PDB: {file_path}")
+        mol = _parse_receptor_pdb(file_path)
         source_desc = str(file_path)
     elif pdb_id is not None:
         tmp = out_clean_pdb.parent / f"_{pdb_id}_raw.pdb"
         fetch_pdb(pdb_id, tmp)
-        mol = Chem.MolFromPDBFile(str(tmp), removeHs=False, sanitize=True)
-        if mol is None:
-            raise ReceptorError(f"Could not parse fetched PDB for {pdb_id}")
+        mol = _parse_receptor_pdb(tmp)
         source_desc = f"PDB:{pdb_id}"
     else:
         raise ReceptorError(f"Receptor not found and not a valid PDB ID: {receptor}")

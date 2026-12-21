@@ -26,6 +26,7 @@ usable without network access.
 from __future__ import annotations
 
 import math
+import urllib.parse
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -139,6 +140,23 @@ def _evalue(raw: float, kind: str, db_size: int, query_len: int) -> float:
 
 
 # ---------------------------------------------------------------------------
+# NCBI reference-link helpers
+# ---------------------------------------------------------------------------
+
+def _ncbi_ref_url(entry: dict, kind: str) -> str:
+    """Return the best NCBI reference URL for a database entry."""
+    if entry.get("ref"):
+        return entry["ref"]
+    domain = "nuccore" if kind == "nucleotide" else "protein"
+    term = entry.get("acc") or entry.get("id", "")
+    return f"https://www.ncbi.nlm.nih.gov/{domain}/?term={urllib.parse.quote(term)}"
+
+
+def _ncbi_acc(entry: dict) -> str:
+    """Return the accession string for a database entry."""
+    return entry.get("acc") or entry.get("id", "")
+
+# ---------------------------------------------------------------------------
 # BLAST-style local search
 # ---------------------------------------------------------------------------
 
@@ -147,6 +165,8 @@ class BlastHit:
     rank: int
     subject_id: str
     description: str
+    accession: str
+    ref_url: str
     raw_score: float
     bit_score: float
     e_value: float
@@ -165,6 +185,8 @@ class BlastHit:
             "rank": self.rank,
             "subject_id": self.subject_id,
             "description": self.description,
+            "accession": self.accession,
+            "ref_url": self.ref_url,
             "raw_score": round(self.raw_score, 1),
             "bit_score": round(self.bit_score, 1),
             "e_value": f"{self.e_value:.2g}",
@@ -307,6 +329,8 @@ def blast_search(query: str, database: list[dict[str, str]],
                 rank=i + 1,
                 subject_id=info["id"],
                 description=info.get("description", ""),
+                accession=_ncbi_acc(info),
+                ref_url=_ncbi_ref_url(info, kind),
                 raw_score=raw,
                 bit_score=bit,
                 e_value=ev,
@@ -539,15 +563,20 @@ def _conservation(padded: list[list[str]]) -> list[float]:
 
 DEMO_PROTEIN_DB = [
     {"id": "HBA_HUMAN", "description": "Hemoglobin subunit alpha [Homo sapiens]",
-     "seq": "MVLSPADKTNVKAAWGKVGAHAGEYGAEALERMFLSFPTTKTYFPHFDLSHGSAQVKGHGKKVADALTNAVAHVDDMPNALSALSDLHAHKLRVDPVNFKLLSHCLLVTLAAHLPAEFTPAVHASLDKFLASVSTVLTSKYR"},
+     "seq": "MVLSPADKTNVKAAWGKVGAHAGEYGAEALERMFLSFPTTKTYFPHFDLSHGSAQVKGHGKKVADALTNAVAHVDDMPNALSALSDLHAHKLRVDPVNFKLLSHCLLVTLAAHLPAEFTPAVHASLDKFLASVSTVLTSKYR",
+     "acc": "NP_000549.1", "ref": "https://www.ncbi.nlm.nih.gov/protein/NP_000549.1"},
     {"id": "HBB_HUMAN", "description": "Hemoglobin subunit beta [Homo sapiens]",
-     "seq": "MVHLTPEEKSAVTALWGKVNVDEVGGEALGRLLVVYPWTQRFFESFGDLSTPDAVMGNPKVKAHGKKVLGAFSDGLAHLDNLKGTFATLSELHCDKLHVDPENFRLLGNVLVCVLAHHFGKEFTPPVQAAYQKVVAGVANALAHKYH"},
+     "seq": "MVHLTPEEKSAVTALWGKVNVDEVGGEALGRLLVVYPWTQRFFESFGDLSTPDAVMGNPKVKAHGKKVLGAFSDGLAHLDNLKGTFATLSELHCDKLHVDPENFRLLGNVLVCVLAHHFGKEFTPPVQAAYQKVVAGVANALAHKYH",
+     "acc": "NP_000509.1", "ref": "https://www.ncbi.nlm.nih.gov/protein/NP_000509.1"},
     {"id": "MYG_HUMAN", "description": "Myoglobin [Homo sapiens]",
-     "seq": "MGLSDGEWQLVLNVWGKVEADIPGHGQEVLIRLFKGHPETLEKFDKFKHLKSEDEMKASEDLKKHGATVLTALGGILKKKGHHEAEIKPLAQSHATKHKIPVKYLEFISECIIQVLQSKHPGDFGADAQGAMNKALELFRKDMASNYKELGFQG"},
+     "seq": "MGLSDGEWQLVLNVWGKVEADIPGHGQEVLIRLFKGHPETLEKFDKFKHLKSEDEMKASEDLKKHGATVLTALGGILKKKGHHEAEIKPLAQSHATKHKIPVKYLEFISECIIQVLQSKHPGDFGADAQGAMNKALELFRKDMASNYKELGFQG",
+     "acc": "NP_005359.1", "ref": "https://www.ncbi.nlm.nih.gov/protein/NP_005359.1"},
     {"id": "TRX1_HUMAN", "description": "Thioredoxin-1 [Homo sapiens]",
-     "seq": "MVKQIESKTAFQEALDAAGDKLVVVDFSATWCGPCKMIKPFFHSLSEKYSNVIFLEVDVDDCQDVASECEVKCMPTFQFFKKGQKVGEFSGANKEKLEATINELV"},
+     "seq": "MVKQIESKTAFQEALDAAGDKLVVVDFSATWCGPCKMIKPFFHSLSEKYSNVIFLEVDVDDCQDVASECEVKCMPTFQFFKKGQKVGEFSGANKEKLEATINELV",
+     "acc": "NP_003320.3", "ref": "https://www.ncbi.nlm.nih.gov/protein/NP_003320.3"},
     {"id": "INS_HUMAN", "description": "Insulin [Homo sapiens]",
-     "seq": "MALWMRLLPLLALLALWGPDPAAAFVNQHLCGSHLVEALYLVCGERGFFYTPKTRREAEDLQVGQVELGGGPGAGSLQPLALEGSLQKRGIVEQCCTSICSLYQLENYCN"},
+     "seq": "MALWMRLLPLLALLALWGPDPAAAFVNQHLCGSHLVEALYLVCGERGFFYTPKTRREAEDLQVGQVELGGGPGAGSLQPLALEGSLQKRGIVEQCCTSICSLYQLENYCN",
+     "acc": "NP_000198.1", "ref": "https://www.ncbi.nlm.nih.gov/protein/NP_000198.1"},
 ]
 
 DEMO_NUCLEOTIDE_DB = [
@@ -556,7 +585,8 @@ DEMO_NUCLEOTIDE_DB = [
     {"id": "COX1_HUMAN", "description": "Cytochrome c oxidase subunit I",
      "seq": "ATGACCCTATTTTATCGACGAGTTCAGAAAAGAATATCTTATATCCTCATTGGGGCGGCCTTTTTTTTAATTGCCACTATCATTTTATTATTTATGACACTAGCAACAGCTCTCATCACCCTATTTTAT"},
     {"id": "18S_locus", "description": "18S ribosomal RNA (fragment)",
-     "seq": "TACCTGGTTGATCCTGCCAGTAGTCATATGCTTGTCTCAAAGATTAAGCCATGCATGTCTAAGTATAAACTGCTTTATACTGTGAAACTGCGAATGGCTCATTATATCAGTTATAGTTTATTTGATGGTTTACCTACG"},
+     "seq": "TACCTGGTTGATCCTGCCAGTAGTCATATGCTTGTCTCAAAGATTAAGCCATGCATGTCTAAGTATAAACTGCTTTATACTGTGAAACTGCGAATGGCTCATTATATCAGTTATAGTTTATTTGATGGTTTACCTACG",
+     "acc": "X03205.1", "ref": "https://www.ncbi.nlm.nih.gov/nuccore/X03205.1"},
     {"id": "COX1_ARATH", "description": "Cytochrome c oxidase subunit I",
      "seq": "ATGTTTACCGTTCTTCAAAACTACGTACCCGTCGAAGAAAATATTTTTCTTTTGATCAACACGATTTTACTCGTCTTTACGATGAGCGCCACAGCCCTCGTTACAACACTCTTTTAT"},
 ]

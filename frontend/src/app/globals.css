@@ -1,0 +1,38 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: 246 249 252;
+  --fg: 19 32 51;
+  --muted: 92 112 133;
+  --card: 255 255 255;
+  --border: 220 228 236;
+  --accent: 47 143 203;
+}
+.dark {
+  --bg: 10 16 24;
+  --fg: 231 238 246;
+  --muted: 150 165 182;
+  --card: 16 24 36;
+  --border: 38 52 70;
+  --accent: 96 173 228;
+}
+html, body { height: 100%; }
+body {
+  color: rgb(var(--fg));
+  background: rgb(var(--bg));
+  font-feature-settings: "ss01" 1, "cv01" 1;
+}
+@layer base {
+  * { @apply border-[rgb(var(--border))]; }
+}
+@layer components {
+  .panel { @apply bg-white dark:bg-[rgb(var(--card))] border rounded-xl shadow-panel; }
+  .muted { @apply text-[rgb(var(--muted))]; }
+  .btn { @apply inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none; }
+  .btn-primary { @apply btn bg-brand-600 text-white hover:bg-brand-700; }
+  .btn-secondary { @apply btn bg-white dark:bg-slate-900 border hover:bg-slate-50 dark:hover:bg-slate-800; }
+  .input { @apply w-full rounded-lg border bg-white dark:bg-slate-950 px-3 py-2.5 text-sm outline-none ring-brand-500/20 focus:ring-4 focus:border-brand-500; }
+  .label { @apply block text-sm font-medium mb-1.5; }
+}

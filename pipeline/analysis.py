@@ -23,6 +23,24 @@ from rdkit.Chem import Descriptors, rdMolDescriptors
 
 from .utils import LOG
 
+AA_3TO1 = {
+    "ALA": "A", "ARG": "R", "ASN": "N", "ASP": "D", "CYS": "C",
+    "GLN": "Q", "GLU": "E", "GLY": "G", "HIS": "H", "ILE": "I",
+    "LEU": "L", "LYS": "K", "MET": "M", "PHE": "F", "PRO": "P",
+    "SER": "S", "THR": "T", "TRP": "W", "TYR": "Y", "VAL": "V",
+    "SEC": "U", "PYL": "O", "ASX": "B", "GLX": "Z", "XLE": "J",
+    "UNK": "X",
+}
+AA_3TOFULL = {
+    "ALA": "Alanine", "ARG": "Arginine", "ASN": "Asparagine", "ASP": "Aspartate",
+    "CYS": "Cysteine", "GLN": "Glutamine", "GLU": "Glutamate", "GLY": "Glycine",
+    "HIS": "Histidine", "ILE": "Isoleucine", "LEU": "Leucine", "LYS": "Lysine",
+    "MET": "Methionine", "PHE": "Phenylalanine", "PRO": "Proline", "SER": "Serine",
+    "THR": "Threonine", "TRP": "Tryptophan", "TYR": "Tyrosine", "VAL": "Valine",
+    "SEC": "Selenocysteine", "PYL": "Pyrrolysine", "ASX": "Asx", "GLX": "Glx",
+    "XLE": "Xle", "UNK": "Unknown",
+}
+
 
 @dataclass
 class ReceptorAtom:
@@ -54,11 +72,18 @@ class Interaction:
     detail: str = ""
 
     def to_dict(self) -> dict:
+        res3 = self.receptor_resname.upper()
+        res1 = AA_3TO1.get(res3, res3[:1] if res3 else "X")
+        full = AA_3TOFULL.get(res3, res3.title())
         return {
             "type": self.kind,
-            "residue": f"{self.receptor_resname}{self.receptor_resnum}",
+            "residue": f"{res3}{self.receptor_resnum}",
+            "residue_1letter": f"{res1}{self.receptor_resnum}",
+            "residue_full": f"{full} {self.receptor_resnum}",
             "resnum": self.receptor_resnum,
-            "resname": self.receptor_resname,
+            "resname": res3,
+            "resname_1letter": res1,
+            "resname_full": full,
             "distance_angstrom": round(self.distance_angstrom, 2),
             "detail": self.detail,
         }

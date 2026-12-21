@@ -1,0 +1,11 @@
+# Backend-only runtime dependencies. Keep this file independent from the
+# repository's local/development requirements.txt to avoid resolver conflicts.
+fastapi>=0.110,<1
+uvicorn[standard]>=0.29,<1
+python-multipart>=0.0.9
+httpx>=0.27,<1
+rdkit>=2023.9
+meeko>=0.5
+numpy>=1.24,<3
+gemmi>=0.6
+biopython>=1.81

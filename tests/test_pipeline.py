@@ -67,6 +67,43 @@ class TestBox:
         assert b.size == (10.0, 20.0, 30.0)
 
 
+class TestReceptorLenientParse:
+    """Older PDB structures have short contacts that make RDKit's strict PDB
+    parse fail with explicit-valence errors; the pipeline must still succeed.
+    """
+
+    _PACKED = (
+        "HEADER    SYNTHETIC REGRESSION TEST                      \n"
+        "ATOM      1  N   GLY A   1      -1.700   0.000   0.000  1.00  0.00           N  \n"
+        "ATOM      2  CA  GLY A   1       0.000   0.000   0.000  1.00  0.00           C  \n"
+        "ATOM      3  C   GLY A   1       1.200   0.000   0.000  1.00  0.00           C  \n"
+        "ATOM      4  O   GLY A   1       1.100   0.700   0.000  1.00  0.00           O  \n"
+        "ATOM      5  CB  GLY A   1       1.500   1.900   0.300  1.00  0.00           C  \n"
+        "ATOM      6  N   GLY A   1       0.000   1.600   0.400  1.00  0.00           N  \n"
+        "END                                                                           \n"
+    )
+
+    def test_strict_parse_fails(self, tmp_path):
+        p = tmp_path / "starburst.pdb"
+        p.write_text(self._PACKED)
+        from rdkit import Chem
+
+        assert Chem.MolFromPDBFile(str(p), removeHs=False, sanitize=True) is None
+
+    def test_lenient_parse_and_clean_succeed(self, tmp_path):
+        p = tmp_path / "starburst.pdb"
+        p.write_text(self._PACKED)
+        mol = receptor_prep._parse_receptor_pdb(p)
+        assert mol is not None
+        assert mol.GetNumAtoms() > 0
+        _, meta = receptor_prep.clean_pdb_to_file(
+            str(p), tmp_path / "rec.pdb", tmp_path / "rec.pdbqt", ph=7.4
+        )
+        assert (tmp_path / "rec.pdb").stat().st_size > 0
+        assert (tmp_path / "rec.pdbqt").stat().st_size > 0
+        assert meta["atoms_original"] == 6
+
+
 class TestAffinityBand:
     def test_bands(self):
         assert "very strong" in report.affinity_band(-9.5)

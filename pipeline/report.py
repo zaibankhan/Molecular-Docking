@@ -107,6 +107,15 @@ def make_report(
         ("Seed", str(cfg.seed)),
         ("Vina version", docking.vina_version or "?"),
     ]
+    if cfg.swissmodel:
+        model = cfg.swissmodel.get("model") or {}
+        qmean = model.get("qmean")
+        quality = f"; QMEAN {qmean:.2f}" if isinstance(qmean, (int, float)) else ""
+        rows.append((
+            "SWISS-MODEL model",
+            f"{cfg.swissmodel.get('uniprot', '?')} · "
+            f"{model.get('template') or 'template n/a'}{quality}",
+        ))
     L.extend(_format_table(rows))
     L.append("")
     L.append("**Preparation protocol**")

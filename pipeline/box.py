@@ -102,19 +102,56 @@ def _centroid_pdbqt(path: Path) -> tuple[float, float, float]:
     )
 
 
+def receptor_box(path: Path, padding: float = 8.0) -> Box:
+    """Build a box covering the receptor with padding on all sides."""
+    xs, ys, zs = [], [], []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not line.startswith(("ATOM", "HETATM")):
+            continue
+        try:
+            xs.append(float(line[30:38]))
+            ys.append(float(line[38:46]))
+            zs.append(float(line[46:54]))
+        except ValueError:
+            continue
+    if not xs:
+        raise ValueError(f"No atoms found in receptor file: {path}")
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
+    min_z, max_z = min(zs), max(zs)
+    center = ((min_x + max_x) / 2, (min_y + max_y) / 2, (min_z + max_z) / 2)
+    size = (
+        min(max(max_x - min_x + padding, 20.0), 126.0),
+        min(max(max_y - min_y + padding, 20.0), 126.0),
+        min(max(max_z - min_z + padding, 20.0), 126.0),
+    )
+    return Box(
+        center=tuple(float(v) for v in center),
+        size=tuple(float(v) for v in size),
+        description=f"receptor-enclosing box (+{padding:g} Å padding)",
+    )
+
+
 def default_box(
     mol,
     explicit_center: Optional[tuple[float, float, float]] = None,
     explicit_size: Optional[tuple[float, float, float]] = None,
     center_source: Optional[str] = None,
+    receptor_pdbqt: Optional[Path] = None,
 ) -> Box:
-    """Compute a box. Priority: explicit_center > center_source file > ligand centroid."""
+    """Compute a box. Priority: explicit_center > center_source file > receptor box > ligand centroid."""
     if explicit_center is not None:
         center = explicit_center
         desc = "explicit center"
     elif center_source:
         center = centroid_from_file(Path(center_source))
         desc = f"centered on {Path(center_source).name}"
+    elif receptor_pdbqt is not None and Path(receptor_pdbqt).exists():
+        box = receptor_box(Path(receptor_pdbqt))
+        if explicit_size is not None:
+            box.size = tuple(float(v) for v in explicit_size)
+            box.description += " (custom size)"
+        return box
     else:
         center = ligand_centroid(mol)
         desc = "centered on ligand centroid"

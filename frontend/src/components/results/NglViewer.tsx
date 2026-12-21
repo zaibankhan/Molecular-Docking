@@ -169,7 +169,12 @@ export default function NglViewer({
     void import("ngl").then((NGL) => {
       if (stageRef.current !== stage) return;
       // NGL Shape draws exact backend-reported atom-to-atom contact segments.
-      const shape = new (NGL as any).Shape("backend interaction contacts");
+      const NGLShape = (NGL as unknown as {
+        Shape: new (name: string) => {
+          addCylinder: (start: number[], end: number[], color: number, radius: number) => void;
+        };
+      }).Shape;
+      const shape = new NGLShape("backend interaction contacts");
       for (const item of valid) {
         const color = item.type === "hydrophobic" ? 0xeab308 : item.type === "salt bridge" ? 0xa855f7 : 0x38bdf8;
         shape.addCylinder(item.receptor_coord, item.ligand_coord, color, 0.08);

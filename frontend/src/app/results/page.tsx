@@ -108,6 +108,11 @@ function ResultsInner() {
       }))
     : [];
   const interactions = Array.isArray(result.interactions) ? (result.interactions as Array<Record<string, unknown>>) : [];
+  const interactionContacts = interactions.map((it) => ({
+    type: asStr(it.type) ?? undefined,
+    receptor_coord: Array.isArray(it.receptor_coord) ? it.receptor_coord as number[] : null,
+    ligand_coord: Array.isArray(it.ligand_coord) ? it.ligand_coord as number[] : null,
+  }));
   const ligand = (result.ligand as Record<string, unknown> | undefined);
   const receptor = (result.receptor as Record<string, unknown> | undefined);
   const admet = (ligand?.admet as Record<string, unknown> | undefined);
@@ -146,7 +151,7 @@ function ResultsInner() {
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-4"><div><h3 className="font-semibold">3D molecular visualization</h3><p className="text-xs muted mt-1">Loaded from backend structure files. Select a pose to inspect.</p></div><div className="flex items-center gap-2"><label className="text-xs muted">Pose</label><select className="input !py-1.5 !w-auto" value={selectedPose} onChange={(e) => setSelectedPose(Number(e.target.value))} disabled={poseModels.length===0}>{poseModels.length===0 ? <option value={1}>Not available</option> : poseModels.map((_,i)=><option key={i} value={i+1}>Pose {i+1}</option>)}</select></div></div>
                 {structureError && <div className="mb-3 text-sm text-red-700 dark:text-red-300">{structureError}</div>}
                 <div className="grid gap-3 lg:grid-cols-[1fr_220px]">
-                  <div className="min-h-[420px] rounded-lg border bg-slate-950 overflow-hidden">{structureLoading ? <div className="h-[420px] flex items-center justify-center text-sm text-slate-300">Loading structures...</div> : (!receptorText && !selectedLigandText) ? <div className="h-[420px] flex items-center justify-center text-sm text-slate-300 px-6 text-center">No structure files were available for 3D display.</div> : <NglViewer receptorPdb={receptorText} receptorFormat={receptorFormat} ligandPdb={selectedLigandText} ligandFormat="pdb" representation={repr} ligandRepresentation={ligRepr} background={bg} showSurface={showSurface} interactionContacts={selectedPose === 1 ? interactions : []} />}</div>
+                  <div className="min-h-[420px] rounded-lg border bg-slate-950 overflow-hidden">{structureLoading ? <div className="h-[420px] flex items-center justify-center text-sm text-slate-300">Loading structures...</div> : (!receptorText && !selectedLigandText) ? <div className="h-[420px] flex items-center justify-center text-sm text-slate-300 px-6 text-center">No structure files were available for 3D display.</div> : <NglViewer receptorPdb={receptorText} receptorFormat={receptorFormat} ligandPdb={selectedLigandText} ligandFormat="pdb" representation={repr} ligandRepresentation={ligRepr} background={bg} showSurface={showSurface} interactionContacts={selectedPose === 1 ? interactionContacts : []} />}</div>
                   <div className="space-y-3 text-sm">
                     <label className="block"><span className="label">Receptor style</span><select className="input" value={repr} onChange={(e)=>setRepr(e.target.value as typeof repr)}><option value="cartoon">Cartoon</option><option value="ball+stick">Ball + stick</option><option value="stick">Stick</option><option value="surface">Surface</option></select></label>
                     <label className="block"><span className="label">Ligand style</span><select className="input" value={ligRepr} onChange={(e)=>setLigRepr(e.target.value as typeof ligRepr)}><option value="ball+stick">Ball + stick</option><option value="stick">Stick</option><option value="spacefill">Spacefill</option></select></label>

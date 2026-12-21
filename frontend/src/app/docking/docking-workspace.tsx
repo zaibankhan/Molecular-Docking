@@ -313,7 +313,7 @@ export function DockingWorkspace() {
                   </label>
                 )}
                 <div className={`mt-3 text-sm ${receptorStatus.ok ? "text-emerald-700 dark:text-emerald-300" : "muted"}`}>{receptorStatus.text}</div>
-                {receptorMode === "upload" && <UploadedReceptorIntegrityCheck file={receptorFile} token={token} />}
+                <UploadedReceptorIntegrityCheck file={receptorMode === "upload" ? receptorFile : null} pdbId={receptorMode === "pdb_id" ? pdbId : ""} token={token} />
               </div>
             </section>
 

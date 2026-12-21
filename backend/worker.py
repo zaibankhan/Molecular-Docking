@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import argparse
 import logging
+import signal
+import threading
 
 from .jobs import JobManager
 from .settings import load_settings
@@ -29,8 +31,16 @@ def main() -> None:
     client = SupabaseRest(settings)
     db = SupabaseDatabase(client)
     db.init()
+    stop_event = threading.Event()
+
+    def request_shutdown(signum, _frame):
+        logging.getLogger(__name__).info("Received signal %s; stopping after the active job.", signum)
+        stop_event.set()
+
+    signal.signal(signal.SIGTERM, request_shutdown)
+    signal.signal(signal.SIGINT, request_shutdown)
     try:
-        JobManager(settings, db, client).run_worker(once=args.once)
+        JobManager(settings, db, client).run_worker(once=args.once, stop_event=stop_event)
     finally:
         db.close()
 

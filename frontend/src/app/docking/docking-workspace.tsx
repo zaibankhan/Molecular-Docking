@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/layout/app-shell";
+import { UploadedReceptorIntegrityCheck } from "@/components/docking/uploaded-receptor-integrity-check";
 import { BackendConfigNotice } from "@/components/backend-config-notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -312,6 +313,7 @@ export function DockingWorkspace() {
                   </label>
                 )}
                 <div className={`mt-3 text-sm ${receptorStatus.ok ? "text-emerald-700 dark:text-emerald-300" : "muted"}`}>{receptorStatus.text}</div>
+                {receptorMode === "upload" && <UploadedReceptorIntegrityCheck file={receptorFile} token={token} />}
               </div>
             </section>
 

@@ -44,16 +44,19 @@ class JobManager:
     def stop(self) -> None:
         return None
 
-    def run_worker(self, *, once: bool = False) -> None:
+    def run_worker(self, *, once: bool = False, stop_event: threading.Event | None = None) -> None:
         if not self.supabase.enabled:
             raise RuntimeError("The durable worker requires the Supabase job store.")
-        while True:
+        while stop_event is None or not stop_event.is_set():
             self.db.recover_stale_running()
             job = self.db.claim_next_queued(self.worker_id)
             if job is None:
                 if once:
                     return
-                time.sleep(self.settings.worker_poll_seconds)
+                if stop_event is not None:
+                    stop_event.wait(self.settings.worker_poll_seconds)
+                else:
+                    time.sleep(self.settings.worker_poll_seconds)
                 continue
             lost = threading.Event()
 

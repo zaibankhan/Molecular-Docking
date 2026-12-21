@@ -52,6 +52,7 @@ class ReceptorAtom:
     chain: str
     is_polar_h: bool = False
     charge: float = 0.0
+    atom_type: str = ""
 
 
 @dataclass
@@ -61,6 +62,7 @@ class LigandAtom:
     coord: tuple[float, float, float]
     charge: float = 0.0
     aromatic: bool = False
+    atom_type: str = ""
 
 
 @dataclass
@@ -70,6 +72,10 @@ class Interaction:
     receptor_resname: str
     distance_angstrom: float
     detail: str = ""
+    receptor_atom_idx: int | None = None
+    ligand_atom_idx: int | None = None
+    receptor_coord: tuple[float, float, float] | None = None
+    ligand_coord: tuple[float, float, float] | None = None
 
     def to_dict(self) -> dict:
         res3 = self.receptor_resname.upper()
@@ -86,7 +92,34 @@ class Interaction:
             "resname_full": full,
             "distance_angstrom": round(self.distance_angstrom, 2),
             "detail": self.detail,
+            "receptor_atom_idx": self.receptor_atom_idx,
+            "ligand_atom_idx": self.ligand_atom_idx,
+            "receptor_coord": list(self.receptor_coord) if self.receptor_coord else None,
+            "ligand_coord": list(self.ligand_coord) if self.ligand_coord else None,
         }
+
+
+def _pdbqt_atom_type(line: str) -> str:
+    """Read AutoDock atom type from PDBQT columns 79-80 (or final token)."""
+    atom_type = line[78:80].strip() if len(line) >= 80 else ""
+    if not atom_type:
+        fields = line.split()
+        atom_type = fields[-1] if fields else ""
+    return atom_type
+
+
+def _element_from_pdbqt_type(atom_type: str) -> str:
+    """Normalize AutoDock atom types (A, NA, OA, HD, Cl, ...) to elements."""
+    value = atom_type.strip()
+    upper = value.upper()
+    mapping = {
+        "A": "C", "C": "C", "N": "N", "NA": "N", "NS": "N",
+        "O": "O", "OA": "O", "OS": "O", "S": "S", "SA": "S",
+        "P": "P", "H": "H", "HD": "H", "F": "F", "CL": "Cl",
+        "BR": "Br", "I": "I", "MG": "Mg", "MN": "Mn", "ZN": "Zn",
+        "CA": "Ca", "FE": "Fe", "CU": "Cu", "CO": "Co", "NI": "Ni",
+    }
+    return mapping.get(upper, value[:1].upper() + value[1:].lower() if value else "")
 
 
 def parse_receptor_pdbqt(path: Path) -> list[ReceptorAtom]:
@@ -95,7 +128,8 @@ def parse_receptor_pdbqt(path: Path) -> list[ReceptorAtom]:
         if not line.startswith("ATOM") and not line.startswith("HETATM"):
             continue
         try:
-            element = line[76:78].strip() or line[12:16].strip()
+            atom_type = _pdbqt_atom_type(line)
+            element = _element_from_pdbqt_type(atom_type) or line[76:78].strip() or line[12:16].strip()
             x = float(line[30:38])
             y = float(line[38:46])
             z = float(line[46:54])
@@ -124,6 +158,7 @@ def parse_receptor_pdbqt(path: Path) -> list[ReceptorAtom]:
                 chain=chain,
                 is_polar_h=polar_h,
                 charge=charge,
+                atom_type=atom_type,
             )
         )
     LOG.debug("Parsed %d receptor atoms from %s", len(atoms), path)
@@ -157,7 +192,8 @@ def parse_pose_pdbqt(path: Path, pose_index: int = 1) -> list[LigandAtom]:
         if not line.startswith(("ATOM", "HETATM")):
             continue
         try:
-            element = line[76:78].strip() or line[12:16].strip()
+            atom_type = _pdbqt_atom_type(line)
+            element = _element_from_pdbqt_type(atom_type) or line[76:78].strip() or line[12:16].strip()
             x = float(line[30:38])
             y = float(line[38:46])
             z = float(line[46:54])
@@ -170,7 +206,8 @@ def parse_pose_pdbqt(path: Path, pose_index: int = 1) -> list[LigandAtom]:
                 element=element,
                 coord=(x, y, z),
                 charge=charge,
-                aromatic=_is_aromatic_element(element),
+                aromatic=atom_type == "A",
+                atom_type=atom_type,
             )
         )
     return atoms
@@ -191,97 +228,47 @@ def _nbr_heavy(lig: list[LigandAtom], i: int) -> int:
 
 
 def map_interactions(receptor: list[ReceptorAtom], ligand: list[LigandAtom]) -> list[Interaction]:
-    """Return a list of detected residue-level interactions."""
+    """Detect atom-resolved contacts from prepared PDBQT coordinates.
+
+    Polar proximity is labelled conservatively as a polar contact; this routine
+    does not claim hydrogen-bond directionality without validated donor geometry.
+    """
     interactions: list[Interaction] = []
+    residues: dict[tuple[int, str, str], list[ReceptorAtom]] = {}
+    for atom in receptor:
+        residues.setdefault((atom.resnum, atom.resname, atom.chain), []).append(atom)
 
-    # Group receptor atoms by residue.
-    residues: dict[tuple[int, str], list[ReceptorAtom]] = {}
-    order: list[tuple[int, str]] = []
-    for a in receptor:
-        key = (a.resnum, a.resname)
-        if key not in residues:
-            residues[key] = []
-            order.append(key)
-        residues[key].append(a)
+    seen: set[tuple] = set()
+    receptor_heavy = [a for a in receptor if a.element not in ("H", "")]
+    ligand_heavy = [a for a in ligand if a.element not in ("H", "")]
 
-    seen = set()  # (kind, resnum, element-pair) dedup
+    def add(kind: str, ra: ReceptorAtom, la: LigandAtom, distance: float, detail: str) -> None:
+        key = (kind, ra.idx, la.idx)
+        if key in seen:
+            return
+        seen.add(key)
+        interactions.append(Interaction(
+            kind=kind, receptor_resnum=ra.resnum, receptor_resname=ra.resname,
+            distance_angstrom=distance, detail=detail,
+            receptor_atom_idx=ra.idx, ligand_atom_idx=la.idx,
+            receptor_coord=ra.coord, ligand_coord=la.coord,
+        ))
 
-    heavy_lig = [a for a in ligand if a.element != "H"]
-    polar_h_lig = [a for a in ligand if a.element == "H"]
-
-    # --- Hydrogen bonds (donor H ... acceptor N/O) ---
-    # Acceptors in either partner: N, O, S (with lone pair).
-    # We consider ligand polar-H -> receptor N/O and receptor polar-H -> ligand N/O.
-    for reskey in order:
-        res_atoms = residues[reskey]
-        for la in heavy_lig:
-            if la.element not in ("N", "O"):
+    for ra in receptor_heavy:
+        for la in ligand_heavy:
+            distance = _dist(ra.coord, la.coord)
+            if distance >= 4.0:
                 continue
-            for ra in res_atoms:
-                if ra.element not in ("N", "O"):
-                    continue
-                d = _dist(la.coord, ra.coord)
-                if d < 3.5:
-                    key = ("hbond", reskey[0], la.element + ra.element)
-                    if key not in seen:
-                        seen.add(key)
-                        interactions.append(
-                            Interaction(
-                                kind="hydrogen bond",
-                                receptor_resnum=reskey[0],
-                                receptor_resname=reskey[1],
-                                distance_angstrom=d,
-                                detail=f"ligand {la.element} ... receptor {ra.element}",
-                            )
-                        )
+            if ra.element in ("N", "O", "S") and la.element in ("N", "O", "S") and distance < 3.6:
+                add("polar contact", ra, la, distance,
+                    f"ligand {la.atom_type or la.element} ... receptor {ra.atom_type or ra.element}")
+            if ra.element == "C" and la.element == "C" and distance < 4.0:
+                add("hydrophobic", ra, la, distance, "carbon-carbon contact")
+            if ((ra.charge > 0.5 and la.charge < -0.5) or
+                    (ra.charge < -0.5 and la.charge > 0.5)) and distance < 4.0:
+                add("salt bridge", ra, la, distance, "oppositely charged atom contact")
 
-    # --- Hydrophobic contacts (C...C < 4.0 Å) ---
-    for reskey in order:
-        for ra in residues[reskey]:
-            if ra.element != "C":
-                continue
-            for la in heavy_lig:
-                if la.element != "C":
-                    continue
-                d = _dist(la.coord, ra.coord)
-                if d < 4.0:
-                    key = ("hydrophobic", reskey[0])
-                    if key not in seen:
-                        seen.add(key)
-                        interactions.append(
-                            Interaction(
-                                kind="hydrophobic",
-                                receptor_resnum=reskey[0],
-                                receptor_resname=reskey[1],
-                                distance_angstrom=d,
-                                detail="carbon-carbon contact",
-                            )
-                        )
-
-    # --- Salt bridges (opposite charges < 4.0 Å) ---
-    pos_lig = [a for a in heavy_lig if a.charge > 0.5]
-    neg_lig = [a for a in heavy_lig if a.charge < -0.5]
-    for reskey in order:
-        for ra in residues[reskey]:
-            candidates = neg_lig if ra.charge > 0.5 else (pos_lig if ra.charge < -0.5 else [])
-            for la in candidates:
-                d = _dist(la.coord, ra.coord)
-                if d < 4.0:
-                    key = ("salt", reskey[0])
-                    if key not in seen:
-                        seen.add(key)
-                        interactions.append(
-                            Interaction(
-                                kind="salt bridge",
-                                receptor_resnum=reskey[0],
-                                receptor_resname=reskey[1],
-                                distance_angstrom=d,
-                                detail="electrostatic contact",
-                            )
-                        )
-
-    # Sort by distance for readability.
-    interactions.sort(key=lambda i: i.distance_angstrom)
+    interactions.sort(key=lambda item: item.distance_angstrom)
     return interactions
 
 

@@ -1,14 +1,11 @@
 export function getApiBaseUrl() {
   const url = process.env.NEXT_PUBLIC_API_URL?.trim();
-  // In the unified Vercel Services deployment, /api is routed to FastAPI
-  // on the same origin. Set NEXT_PUBLIC_API_URL only for a separate API host.
-  if (!url) return "";
-  try {
-    const parsed = new URL(url);
-    if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname) throw new Error();
-  } catch {
+  // Empty or /api means same-origin routing through Vercel Services.
+  if (!url || url === "/api") return "";
+  // Validate without invoking the WHATWG URL parser during Next.js prerender.
+  if (!/^https?:\/\/[^\s/?#]+(?:[/?#]|$)/i.test(url)) {
     throw new ApiError(
-      "Backend API URL is invalid. Set NEXT_PUBLIC_API_URL to a valid HTTP(S) URL.",
+      "Backend API URL is invalid. Leave NEXT_PUBLIC_API_URL empty for same-origin routing, or provide a full HTTP(S) URL.",
       0,
       "configuration"
     );

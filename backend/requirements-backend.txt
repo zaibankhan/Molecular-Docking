@@ -1,11 +1,12 @@
--r ../requirements.txt
-fastapi==0.141.1
-uvicorn[standard]==0.52.4
-python-multipart==0.0.32
-httpx==0.28.1
-rdkit==2026.3.5
-meeko==0.8.0
-numpy==2.4.6
-scipy==1.18.1
-gemmi==0.7.5
-biopython==1.87
+# Backend-only runtime dependencies. Keep this file independent from the
+# repository's local/development requirements.txt to avoid resolver conflicts.
+fastapi>=0.110,<1
+uvicorn[standard]>=0.29,<1
+python-multipart>=0.0.9
+httpx>=0.27,<1
+rdkit>=2023.9
+meeko>=0.5
+numpy>=1.24,<3
+scipy>=1.10,<2
+gemmi>=0.6
+biopython>=1.81

@@ -137,8 +137,8 @@ class TestPdbqtInteractionAnalysis:
     def test_autodock_atom_types_are_normalized(self, tmp_path):
         receptor_path = tmp_path / "receptor.pdbqt"
         receptor_path.write_text(
-            self._atom(1, "OD1", "ASP", 10, (0, 0, 0), -0.7, "OA") + "\\n"
-            + self._atom(2, "CA", "ALA", 11, (1, 0, 0), 0.1, "C") + "\\n"
+            self._atom(1, "OD1", "ASP", 10, (0, 0, 0), -0.7, "OA") + "\n"
+            + self._atom(2, "CA", "ALA", 11, (1, 0, 0), 0.1, "C") + "\n"
         )
         atoms = analysis.parse_receptor_pdbqt(receptor_path)
         assert [atom.element for atom in atoms] == ["O", "C"]

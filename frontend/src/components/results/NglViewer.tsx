@@ -176,8 +176,11 @@ export default function NglViewer({
       }).Shape;
       const shape = new NGLShape("backend interaction contacts");
       for (const item of valid) {
+        const receptorCoord = item.receptor_coord;
+        const ligandCoord = item.ligand_coord;
+        if (!receptorCoord || !ligandCoord) continue;
         const color = item.type === "hydrophobic" ? 0xeab308 : item.type === "salt bridge" ? 0xa855f7 : 0x38bdf8;
-        shape.addCylinder(item.receptor_coord, item.ligand_coord, color, 0.08);
+        shape.addCylinder(receptorCoord, ligandCoord, color, 0.08);
       }
       const component = stage.addComponentFromObject(shape);
       component.addRepresentation("buffer");

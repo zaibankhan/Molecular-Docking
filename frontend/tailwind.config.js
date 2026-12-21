@@ -19,8 +19,9 @@ module.exports = {
         panel: "0 1px 2px rgba(15,23,42,.04), 0 10px 30px rgba(15,23,42,.04)",
       },
       fontFamily: {
-        sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
-        mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
+        // Use locally available system fonts; avoid Next.js Google Font downloads at build time.
+        sans: ["Arial", "Helvetica", "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ["ui-monospace", "SFMono-Regular", "Consolas", "monospace"],
       },
     },
   },

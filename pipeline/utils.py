@@ -116,30 +116,67 @@ def fetch_rcsb_entry(pdb_id: str, timeout: float = 60.0) -> dict:
     }
 
 
-def fetch_pubchem_record(name: str, timeout: float = 60.0) -> dict:
-    """Resolve a compound name via PubChem PUG and return its properties.
+def fetch_pubchem_record(name: str, timeout: float = 30.0) -> dict:
+    """Resolve a user-entered compound name to PubChem canonical/isomeric SMILES.
 
-    Returns a dict with keys: cid, smiles, formula, molecular_weight, iupac_name.
+    First resolve the name to CID(s), then request properties by CID. This
+    avoids relying on PubChem's combined name/property route, which can fail
+    for names containing spaces, punctuation, salts, or common synonyms.
     """
+    import json
+    import time
     from urllib.parse import quote
 
-    safe = quote(name)
-    props = "IsomericSMILES,MolecularFormula,MolecularWeight,IUPACName"
-    url = f"https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/{safe}/property/{props}/JSON"
-    LOG.info("Looking up compound '%s' on PubChem...", name)
-    import json
+    query = (name or "").strip()
+    if not query:
+        raise ValueError("Enter a compound name or SMILES.")
+    safe = quote(query, safe="")
+    base = "https://pubchem.ncbi.nlm.nih.gov/rest/pug"
+    headers = {"User-Agent": "MOLDOCK/1.0 (ligand name resolution)"}
 
-    text = fetch_url_text(url, timeout=timeout)
-    payload = json.loads(text)
-    try:
-        row = payload["PropertyTable"]["Properties"][0]
-    except (KeyError, IndexError, TypeError) as exc:
-        raise RuntimeError(f"Could not resolve compound name '{name}' on PubChem") from exc
-    smiles = row.get("IsomericSMILES") or row.get("SMILES")
+    def get_json(url: str) -> dict:
+        req = Request(url, headers=headers)
+        try:
+            with urlopen(req, timeout=timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            if exc.code == 404:
+                raise LookupError("PubChem did not find this compound name.") from exc
+            raise RuntimeError(f"PubChem HTTP error {exc.code}") from exc
+
+    LOG.info("Resolving compound '%s' through PubChem...", query)
+    last_error = None
+    # Try direct name-to-CID resolution; retry once for transient PubChem errors.
+    cids = []
+    for attempt in range(2):
+        try:
+            payload = get_json(f"{base}/compound/name/{safe}/cids/JSON")
+            cids = payload.get("IdentifierList", {}).get("CID", [])
+            if cids:
+                break
+        except Exception as exc:  # noqa: BLE001
+            last_error = exc
+            if attempt == 0:
+                time.sleep(0.4)
+    if not cids:
+        raise RuntimeError(
+            f"PubChem could not resolve '{query}'. Check the compound spelling "
+            "or try its IUPAC name. "
+            + (f"Details: {last_error}" if last_error else "")
+        )
+
+    cid = cids[0]
+    props = "CanonicalSMILES,IsomericSMILES,MolecularFormula,MolecularWeight,IUPACName"
+    payload = get_json(f"{base}/compound/cid/{cid}/property/{props}/JSON")
+    rows = payload.get("PropertyTable", {}).get("Properties", [])
+    if not rows:
+        raise RuntimeError(f"PubChem returned no molecular properties for CID {cid}.")
+    row = rows[0]
+    smiles = row.get("IsomericSMILES") or row.get("ConnectivitySMILES") or row.get("CanonicalSMILES")
     if not smiles:
-        raise RuntimeError(f"PubChem returned no SMILES for compound name '{name}'")
+        raise RuntimeError(f"PubChem returned no SMILES for '{query}' (CID {cid}).")
     return {
-        "cid": row.get("CID"),
+        "cid": row.get("CID", cid),
         "smiles": smiles,
         "formula": row.get("MolecularFormula"),
         "molecular_weight": row.get("MolecularWeight"),

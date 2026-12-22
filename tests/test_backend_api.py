@@ -335,3 +335,49 @@ def test_chain_integrity_parses_uniprot_from_dbref2_record():
     result = _analyze_pdb(pdb)
     assert result["chain_break_detected"] is True
     assert result["uniprot_id"] == "P07900"
+
+
+
+def test_chain_integrity_resolves_uniprot_from_rcsb_when_dbref_is_missing(monkeypatch):
+    from backend.routes.receptor_integrity import _resolve_uniprot_from_rcsb
+
+    class FakeResponse:
+        def __init__(self, payload, status_code=200):
+            self._payload = payload
+            self.status_code = status_code
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise RuntimeError("unexpected HTTP error")
+
+        def json(self):
+            return self._payload
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def get(self, url):
+            if url.endswith("/core/entry/1ABC"):
+                return FakeResponse({"rcsb_entry_info": {"polymer_entity_count": 1}})
+            if url.endswith("/core/polymer_entity/1ABC/1"):
+                return FakeResponse({
+                    "rcsb_polymer_entity_container_identifiers": {
+                        "auth_asym_ids": ["A", "B"],
+                        "uniprot_ids": ["P07900"],
+                    }
+                })
+            raise AssertionError(f"Unexpected RCSB URL: {url}")
+
+    monkeypatch.setattr(
+        "backend.routes.receptor_integrity.httpx.AsyncClient", FakeAsyncClient
+    )
+    pdb = "HEADER    TEST PROTEIN".ljust(62) + "1ABC" + "\\n"
+    import asyncio
+    assert asyncio.run(_resolve_uniprot_from_rcsb(pdb, {"A"})) == "P07900"

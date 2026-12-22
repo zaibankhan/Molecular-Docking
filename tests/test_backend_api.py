@@ -294,3 +294,16 @@ def test_swissmodel_download_rejects_external_url(monkeypatch, tmp_path):
             params={"url": "https://example.com/receptor.pdb"},
         )
     assert response.status_code == 400
+
+
+def test_chain_integrity_accepts_p_accession_from_pdb_dbref(monkeypatch):
+    from backend.routes.receptor_integrity import _analyze_pdb
+
+    pdb = "\n".join([
+        "DBREF  1ABC A    1    2  UNP    P07900   PROT_HUMAN       1      2",
+        "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 20.00           C",
+        "ATOM      2  CA  GLY A   3      10.000   0.000   0.000  1.00 20.00           C",
+    ])
+    result = _analyze_pdb(pdb)
+    assert result["chain_break_detected"] is True
+    assert result["uniprot_id"] == "P07900"

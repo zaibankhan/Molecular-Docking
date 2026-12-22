@@ -128,6 +128,32 @@ def _job_public(job: dict) -> dict:
     }
 
 
+@router.get("/api/docking/resolve-ligand")
+async def resolve_ligand_name(name: str, request: Request):
+    """Resolve a compound name to its SMILES using PubChem."""
+    auth: AuthManager = get_auth_manager(request.app)
+    await auth.current_user(request.headers.get("authorization"))
+    from pipeline.utils import fetch_pubchem_record
+
+    compound_name = (name or "").strip()
+    if not compound_name:
+        raise HTTPException(status_code=400, detail="Enter a compound name.")
+    try:
+        record = fetch_pubchem_record(compound_name)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=404, detail=f"PubChem lookup failed for '{compound_name}': {exc}") from exc
+    return {
+        "name": compound_name,
+        "smiles": record["smiles"],
+        "properties": {
+            "cid": record.get("cid"),
+            "formula": record.get("formula"),
+            "molecular_weight": record.get("molecular_weight"),
+            "iupac_name": record.get("iupac_name"),
+        },
+    }
+
+
 @router.post("/api/docking/submit")
 async def submit_docking(
     request: Request,

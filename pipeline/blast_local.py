@@ -172,6 +172,24 @@ def run_blast(
     return result
 
 
+def _organism_from_header(header: str) -> str:
+    """Extract the organism from a BLAST subject definition line."""
+    if not header:
+        return "Not available"
+
+    # UniProt/Swiss-Prot FASTA titles use OS= followed by taxonomy metadata.
+    os_match = re.search(r"\bOS=(.+?)(?=\s+(?:OX|GN|PE|SV)=|$)", header)
+    if os_match and os_match.group(1).strip():
+        return re.sub(r"\s+", " ", os_match.group(1)).strip().rstrip(" .;")
+
+    # Some FASTA sources append the organism in square brackets.
+    bracket_match = re.search(r"\[([^\]]+)\]\s*$", header)
+    if bracket_match:
+        return bracket_match.group(1).strip()
+
+    return "Not available"
+
+
 # ---------------------------------------------------------------------------
 # BLAST+ legacy text parser (blastp/blastn -outfmt 0)
 # ---------------------------------------------------------------------------
@@ -280,6 +298,7 @@ def _parse_local_output(text: str, query_seq: str, program: str, database: str) 
             "rank": i + 1,
             "subject_id": desc["subject_id"],
             "description": desc["description"],
+            "organism": _organism_from_header(aln.get("header", "") if aln else ""),
             "accession": desc["accession"],
             "ref_url": ref_url,
             "raw_score": float(desc["bit_score"]),

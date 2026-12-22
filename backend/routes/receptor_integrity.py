@@ -17,7 +17,12 @@ def _analyze_pdb(text: str) -> dict:
     chains: dict[str, dict[tuple[int, str], tuple[float, float, float]]] = {}
     uniprot: dict[str, str] = {}
     for line in text.splitlines():
-        if line.startswith(("DBREF ", "DBREF1")):
+        if line.startswith("DBREF2"):
+            fields = line.split()
+            if len(fields) > 3 and _UNIPROT.fullmatch(fields[3]):
+                chain = fields[2] if len(fields) > 2 else "A"
+                uniprot[chain] = fields[3]
+        elif line.startswith(("DBREF ", "DBREF1")):
             fields = line.split()
             for i, value in enumerate(fields[:-1]):
                 if value.upper() in {"UNP", "UNIPROT"} and _UNIPROT.fullmatch(fields[i + 1]):

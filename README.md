@@ -196,6 +196,32 @@ npm run dev
 
 Configure the frontend environment using `frontend/.env.example`. Set `NEXT_PUBLIC_API_URL` to the backend base URL when running the separate API.
 
+### Existing CLI and localhost browser interface
+
+The original Python CLI and local FastAPI/Jinja browser interface remain part of this repository; the Next.js application does not replace them.
+
+From the repository root:
+
+```bash
+python -m pipeline doctor
+python -m pipeline guided
+python -m pipeline serve --host 127.0.0.1 --port 8000
+```
+
+Open `http://127.0.0.1:8000` for the local browser interface or `http://127.0.0.1:8000/docs` for its OpenAPI page. The local server intentionally refuses non-loopback bind addresses.
+
+The original offline command-line sequence tools are also retained:
+
+```bash
+python -m pipeline blast --query "MKWVTFISLLFLFSSAYS" --db-type protein
+python -m pipeline msa --sequences ">seq1
+ACDEFG
+>seq2
+ACDEFA"
+```
+
+The Next.js Sequence Laboratory is a separate authenticated frontend feature that calls the FastAPI `/api/blast` and `/api/msa` endpoints. The backend BLAST endpoint requires real BLAST+ software and a configured database; it returns an unavailable error rather than silently substituting demo hits.
+
 ### Backend
 
 From the repository root, install the backend dependencies and configure the backend environment:

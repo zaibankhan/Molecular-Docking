@@ -14,6 +14,24 @@ _ACCESSION = re.compile(r"^(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9][A-Z][A-Z0
 _SWISSMODEL_BASE = "https://swissmodel.expasy.org"
 
 
+
+def _metric_value(value):
+    """Flatten SWISS-MODEL metric values without leaking Python dicts to the UI."""
+    if isinstance(value, (int, float, str)):
+        return value
+    if isinstance(value, dict):
+        for key in ("global", "qmeandisco_global", "score", "value", "mean", "qmean"):
+            if key in value:
+                found = _metric_value(value[key])
+                if found is not None:
+                    return found
+        for nested in value.values():
+            found = _metric_value(nested)
+            if found is not None:
+                return found
+    return None
+
+
 def _normalize_structure(item: dict) -> dict | None:
     coordinates = item.get("coordinates") or item.get("coordinates_url") or item.get("pdb_url")
     if not isinstance(coordinates, str):
@@ -32,7 +50,7 @@ def _normalize_structure(item: dict) -> dict | None:
         "sequence_identity": item.get("identity") or item.get("seqid") or item.get("sequence_identity"),
         "sequence_similarity": item.get("similarity") or item.get("seqsim") or item.get("sequence_similarity"),
         "coverage": item.get("coverage"),
-        "qmean": item.get("qmean") or item.get("qmean_dis_co") or item.get("qmeandisco_global") or item.get("qmeandisco"),
+        "qmean": _metric_value(item.get("qmean") or item.get("qmean_dis_co") or item.get("qmeandisco_global") or item.get("qmeandisco")),
         "created_date": item.get("created_date") or item.get("created") or item.get("date"),
         "method": item.get("method") or item.get("experimental_method"),
         "resolution": item.get("resolution"),

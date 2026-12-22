@@ -1,287 +1,273 @@
-# Molecular Docking Pipeline 🧬
+# MOLDOCK — Molecular Docking & Bioinformatics Platform 🧬
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-blue)](#running-tests)
-[![AutoDock Vina](https://img.shields.io/badge/AutoDock%20Vina-1.2.5-brightgreen)](https://github.com/ccsb-scripps/AutoDock-Vina)
-[![Tests](https://img.shields.io/badge/tests-9%20passing-success)]()
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-blue)](#requirements)
+[![Next.js](https://img.shields.io/badge/Next.js-15-black)](frontend/package.json)
+[![FastAPI](https://img.shields.io/badge/API-FastAPI-009688)](backend/app.py)
+[![AutoDock Vina](https://img.shields.io/badge/AutoDock%20Vina-supported-brightgreen)](https://github.com/ccsb-scripps/AutoDock-Vina)
 
-A self-contained, reproducible **receptor + ligand → AutoDock Vina docking →
-interaction report** pipeline.Scoped as a small standalone project.
+MOLDOCK is a web-based molecular docking and bioinformatics platform. It combines receptor and ligand preparation, AutoDock Vina docking, structural integrity screening, sequence similarity searching, multiple sequence alignment, and docking-result review in one authenticated workspace.
 
-One command in → one interpreted report out — via the **CLI or a local browser
-interface** (`python -m pipeline serve`).
+The repository contains a **Next.js frontend**, a **FastAPI backend**, the Python docking pipeline, and Supabase-backed job and file-storage integrations.
 
 ---
 
-## What it does
+## Platform workflow
 
+### Molecular docking
+
+The docking workspace accepts a receptor structure and a ligand, prepares the inputs, submits a docking job, and provides access to its status, results, and output files.
+
+```text
+Receptor (uploaded PDB file or PDB ID)       Ligand (file, SMILES, or compound name)
+                 |                                           |
+                 v                                           v
+       Receptor Chain Integrity Check              Ligand preparation
+                 |                                           |
+          Chain break detected?                               |
+            /                                               |
+          Yes              No                                |
+           |                |                                |
+           v                |                                |
+  UniProt accession         |                                |
+  (when mapped in PDB)      |                                |
+           |                |                                |
+           |       Receptor preparation <--------------------+
+           |                |
+           |                v
+           |        AutoDock Vina docking
+           |                |
+           |                v
+           |      Pose ranking and interaction analysis
+           |                |
+           |                v
+           |       Results and downloadable files
+           |
+           +--> Use accession on the separate SWISS-MODEL
+                Repository analysis page to find an available
+                structure; download a selected PDB and submit
+                it as the receptor for a docking job.
 ```
-receptor (PDB file | PDB ID)
-        │                           ligand (SMILES | SDF/MOL file | compound name)
-        ▼                                        ▼
- prepared receptor.pdbqt            prepared ligand.pdbqt (Meeko torsion tree)
-        └──────────────┬─────────────────────────┘
-                       ▼
-     AutoDock Vina 1.2.5  (search box from ligand centroid, explicit coords,
-                           or a reference pocket file)
-                       ▼
-       pose ranking · interaction map (H-bonds, hydrophobic, salt bridges)
-                       ▼
-       ADMET-lite (Lipinski) · results.json + report.md + per-pose PDBs
-```
 
-The pipeline handles preparation, execution, parsing, and interpretation automatically.
+The SWISS-MODEL lookup is a **separate analysis-page workflow**, not a button or embedded modelling action in the Molecular Docking workspace. The chain-integrity check itself only analyses the receptor and reports a UniProt accession when a chain break is detected and an unambiguous accession is available in the PDB header. When no chain break is detected, it does not return a UniProt accession.
 
-Alongside docking, the web interface and CLI also include a **Sequence Laboratory**
-—— local, fully offline bioinformatics tools:
-- **BLAST** (`/blast`, `python -m pipeline blast`) — search a protein or
-  nucleotide query against a sequence database. Ranked hits with identity %,
-  coverage %, bit score, E-value and the gapped alignment.
-- **MSA** (`/msa`, `python -m pipeline msa`) — progressive multiple sequence
-  alignment with a UPGMA guide tree, colour-coded rows and a conservation track.
+> **Implementation status:** The current repository code includes the docking workspace and receptor chain-integrity endpoint. A SWISS-MODEL Repository page/integration is not present in the current source tree yet; the workflow above documents the intended platform flow, not a currently implemented feature. The repository search retrieves existing entries; it should not be described as generating a new homology model.
 
-Both accept pasted or uploaded FASTA and ship with small demo databases, so they
-work with no network access.
+### Receptor Chain Integrity Check
+
+The check is available in the Molecular Docking workspace for either:
+- An uploaded `.pdb` receptor file.
+- A four-character PDB ID retrieved from RCSB PDB.
+
+It analyses protein C-alpha atoms and reports:
+- Residue counts for each detected chain.
+- Residue-numbering discontinuities.
+- Potential coordinate breaks where consecutive C-alpha atoms are more than **4.5 Å** apart.
+- The locations and types of detected gaps.
+- A UniProt accession when a single valid accession is found in the PDB `DBREF` / `DBREF1` header records.
+
+The endpoint is `POST /api/receptor/check-chain-integrity`. It accepts either `receptor_file` or `pdb_id` and requires an authenticated request. When a chain break and an unambiguous UniProt accession are both present, the frontend links directly to `/swiss-model?uniprot=<accession>`.
+
+**Interpretation:** residue-numbering gaps and geometric C-alpha breaks are reported as structural discontinuities. This screening check is not a complete protein-structure validation method. UniProt mapping is read from PDB header records; the endpoint does not independently query UniProt to infer a missing accession.
 
 ---
 
-## Quick start
+## Sequence Laboratory
+
+The Sequence Laboratory is available at `/sequence-lab` and provides three analysis modes: Protein BLAST, Nucleotide BLAST, and Multiple Sequence Alignment (MSA). Choose the tool from the tabs in the Sequence Laboratory workspace.
+
+### BLAST — sequence similarity search
+
+- **Protein BLAST:** search a protein query against a protein sequence database.
+- **Nucleotide BLAST:** search a nucleotide query against a nucleotide sequence database.
+- Accepts pasted sequence/FASTA text or uploaded query FASTA.
+- Can search a user-provided FASTA database or use a configured local NCBI BLAST+ executable and database.
+- Displays ranked hits and available alignment metrics, including identity, coverage, bit score, and E-value.
+
+The API endpoint is `POST /api/blast`. A custom FASTA database can be supplied with the query. Otherwise, the backend requires a real local BLAST+ executable and a matching configured database; it returns an unavailable-service response if these are not installed. The backend does not silently substitute demo hits.
+
+### Multiple Sequence Alignment (MSA)
+
+- Accepts multiple sequences in FASTA format.
+- Performs progressive multiple sequence alignment using the local MSA engine.
+- Produces an alignment, guide-tree information, and a conservation track.
+- Displays aligned sequences and conservation information in the Sequence Laboratory.
+
+The API endpoint is `POST /api/msa`. It requires at least two sequences and supports up to 50 sequences per request.
+
+---
+
+## SWISS-MODEL Repository
+
+The dedicated `/swiss-model` page searches the official SWISS-MODEL Repository JSON endpoint using a UniProt accession. The backend routes are `GET /api/swissmodel/repository/{accession}` and `GET /api/swissmodel/download?url=...`. The download proxy only permits HTTPS PDB coordinate URLs on `swissmodel.expasy.org`, validates the returned PDB content, and requires the normal MOLDOCK authenticated session. It does not submit modelling jobs or generate structures. See the [official SWISS-MODEL Repository documentation](https://swissmodel.expasy.org/docs/repository_help) for repository metadata and coordinate availability.
+
+## Docking inputs and outputs
+
+### Receptor
+
+The docking API accepts an uploaded receptor PDB file or a four-character PDB ID. The backend retrieves PDB-ID structures from RCSB PDB. In authenticated API mode, arbitrary server-local file paths are not accepted.
+
+### Ligand
+
+The docking workspace supports ligand input through an uploaded structure file, a SMILES string, or a compound name. Ligand preparation uses the project's RDKit/Meeko-based pipeline.
+
+### Search box and docking parameters
+
+The pipeline supports:
+- A box centered on the prepared ligand centroid.
+- An explicit box center (`X,Y,Z`).
+- A reference structure/file to define the box center.
+- Configurable box dimensions, exhaustiveness, number of modes, random seed, and pH.
+
+The API validates the docking parameters, including exhaustiveness, number of modes, pH, and positive box dimensions.
+
+### Results
+
+Completed jobs expose structured results and downloadable artifacts where available, including:
+- `results.json` — machine-readable docking and analysis results.
+- `report.md` — interpreted report.
+- `poses.pdbqt` — docking poses.
+- `receptor.pdbqt` and `ligand.pdbqt` — prepared structures.
+- Other job files such as the configuration and source inputs, subject to storage availability.
+
+The frontend provides docking status, results, job history, and result-file access.
+
+---
+
+## Application architecture
+
+| Layer | Technology | Responsibility |
+|---|---|---|
+| Frontend | Next.js 15, React 19, TypeScript | Authenticated dashboard, docking workspace, Sequence Laboratory, history, results, profile, and settings |
+| Backend API | FastAPI | Authenticated docking, chain-integrity, BLAST, MSA, status, history, and file endpoints |
+| Scientific pipeline | Python, RDKit, Meeko, Biopython, Gemmi, AutoDock Vina | Molecular input preparation, docking, sequence processing, and result analysis |
+| Authentication | Supabase Auth | User session and bearer-token validation |
+| Persistent job state | Supabase PostgreSQL (production configuration) | User-scoped docking jobs, results, and file metadata |
+| File storage | Private Supabase Storage bucket | Durable receptor/ligand inputs and selected job artifacts |
+| Worker | Separate backend worker process / Cloud Run Job template | Claims and executes queued docking work using database-backed leases |
+
+### Important deployment notes
+
+- Production configuration is designed to use Supabase as the authoritative job store; SQLite is for local development only.
+- The API does not execute production docking jobs inside the request process. A separate worker claims queued jobs.
+- The worker lease migration must be applied before using the durable worker flow.
+- Linux Vina 1.2.7 is pinned in the backend Docker image, but the repository's deployment requirements document says the Docker build/runtime and live service integration still need verification.
+- BLAST requires a real BLAST+ executable and configured sequence database on the backend for server-side database searches. The backend Docker image does not currently provision these databases.
+- See [BACKEND_DEPLOYMENT_REQUIREMENTS.md](BACKEND_DEPLOYMENT_REQUIREMENTS.md) before treating the backend as production-ready.
+
+---
+
+## Local development
+
+### Requirements
+
+- Python 3.11 or newer.
+- Node.js and npm compatible with the frontend package.
+- AutoDock Vina available to the Python pipeline.
+- Docker is required for the documented backend container verification workflow.
+- Supabase credentials are required for Supabase-backed authentication, durable job state, and file storage.
+
+### Python pipeline
+
+From the repository root:
 
 ```bash
-# 1. Install Python deps
+python -m venv .venv
+# Activate the virtual environment, then:
 pip install -r requirements.txt
-
-# 2. Check the environment (finds vina, rdkit, meeko)
 python -m pipeline doctor
-
-# 3. Run a docking
-python -m pipeline run \
-    --receptor demo/receptor.pdb \
-    --ligand "C1C2C(C(=O)CCSC(=O)NCCC1)SCCC2C(=O)O" \
-    --box-from demo/pocket_btn.pdb --box-size 15,15,15
 ```
 
-Output is written to `runs/<timestamp>/`:
-
-```
-results.json      structured machine-readable results (stable schema)
-report.md         interpreted, plain-language report
-poses.pdbqt       all docking poses
-poses/pose_N.pdb  individual poses for PyMOL/Chimera
-receptor.pbdqt    prepared receptor
-ligand.pdbqt      prepared ligand
-config.txt        exact Vina invocation (reproducibility)
-```
-
----
-
-## Input options
-
-**Receptor** — a PDB file path *or* a 4-char PDB ID (downloaded from RCSB):
-
-```bash
---receptor 1STP          # fetch from RCSB
---receptor ./receptor.pdb  # local file
-```
-
-**Ligand** — auto-resolved in this order: existing `SDF/MOL/PDB` file → valid SMILES → compound name (PubChem lookup):
-
-```bash
---ligand "OC(=O)c1ccccc1C(=O)O"      # phthalic acid by SMILES
---ligand ./demo/ligand.sdf           # by file
---ligand "aspirin"                   # by name (PubChem)
-```
-
-**Search box** — three ways to define where Vina samples poses:
-
-| Option | Usage |
-|---|---|
-| *(default)* | centered on the prepared ligand's centroid |
-| `--box-center X,Y,Z` | explicit center (Å) |
-| `--box-from FILE` | center on the centroid of an SDF/PDB/PDBQT file (e.g. a cocrystallized ligand or a pocket-defining reference) |
-| `--box-size X,Y,Z` | box dimensions in Å (default `20,20,20`) |
-
----
-
-## Full CLI
-
-```
-python -m pipeline doctor                          # env check
-python -m pipeline serve [--port 8000]             # local web UI
-python -m pipeline guided                          # interactive guided setup
-python -m pipeline run \
-    --receptor <path|PDB_ID> \
-    --ligand   <smiles|path|name> \
-    [--out DIR]            [--exhaustiveness 32]   # search effort
-    [--num-modes 9]        [--seed 42]             # poses / reproducibility
-    [--ph 7.4]             [-v/--verbose]
-    [--box-center X,Y,Z]   [--box-from FILE]       # box placement
-    [--box-size 20,20,20]
-```
-
-### Interactive guided mode
-
-Run `python -m pipeline guided` to be walked through each input step by step with
-validation and sensible defaults — ideal when you don't remember the flags:
-
-```
-python -m pipeline guided
-Receptor (file path or 4-char PDB ID) [demo/receptor.pdb]:  1STP
-Ligand (SMILES, file path, or compound name):  aspirin
-Box center X,Y,Z (blank to use box source or ligand centroid):
-Box-source file path (blank to skip):
-Box size X,Y,Z [20,20,20]:
-Exhaustiveness [32]:
-...
-```
-
-Every answer is validated as you type, with a clear message and a re-prompt when
-the input is not usable (e.g. a receptor that is neither a file nor a PDB ID, or
-a malformed `X,Y,Z`).
-
----
-
-## The demo
-
-`demo/` ships a ready-to-run example: the **streptavidin–biotin** complex (PDB `1STP`).
-
-- `demo/receptor.pdb` — streptavidin tetramer receptor
-- `demo/pocket_btn.pdb` — the bound biotin coordinates extracted from the crystal, used to center the docking box on the real binding site
-- Ligand: biotin by SMILES (or `demo/ligand.sdf`)
+Run the legacy/local CLI docking workflow:
 
 ```bash
 python -m pipeline run \
-    --receptor demo/receptor.pdb \
-    --ligand "C1C2C(C(=O)CCSC(=O)NCCC1)SCCC2C(=O)O" \
-    --box-from demo/pocket_btn.pdb --box-size 15,15,15 \
-    --exhaustiveness 24
+  --receptor demo/receptor.pdb \
+  --ligand "C1C2C(C(=O)CCSC(=O)NCCC1)SCCC2C(=O)O" \
+  --box-from demo/pocket_btn.pdb \
+  --box-size 15,15,15
 ```
 
-> Note: this is a pedagogical example. Predicted affinities from this simplified rigid-receptor, neutral-pH prep are for ranking and learning, not a substitute for experimental measurements or production-grade protocols.
->
-> Do not be surprised that the demo reports a fairly weak absolute score (roughly −3 to −5 kcal/mol) for biotin–streptavidin, whose true affinity approaches picomolar (ΔG ≈ −19 kcal/mol). Energy-only docking under-reproduces ultra-tight binding because it omits the cooperative hydrogen-bond network, conserved crystallographic waters, and solvation effects that dominate this complex. Treat the demo output as a demonstration of the *workflow*, and always judge compounds by their **relative** scores within one run, not by the absolute number.
-
----
-
-## Web interface (browser-based)
-
-This is a **CLI pipeline** with an optional FastAPI web UI. To run it in your browser on **localhost** — accessible **only on your own device**:
+### Frontend
 
 ```bash
-python -m pipeline serve --port 8000
+cd frontend
+npm install
+npm run dev
 ```
 
-Then open one of these in your browser:
+Configure the frontend environment using `frontend/.env.example`. Set `NEXT_PUBLIC_API_URL` to the backend base URL when running the separate API.
 
+### Backend
+
+From the repository root, install the backend dependencies and configure the backend environment:
+
+```bash
+pip install -r backend/requirements-backend.txt
+uvicorn backend.app:app --host 127.0.0.1 --port 8080
 ```
-http://127.0.0.1:8000        # main form + results
-http://localhost:8000        # same
-http://127.0.0.1:8000/docs   # interactive OpenAPI/endpoint docs
-```
 
-Security & privacy:
-- The server binds **only to `127.0.0.1` (localhost)** by default and is **not**
-  exposed to your network or the internet. Only programs on this same machine
-  can reach it. This matches the "runs only on my device" use case.
-- Do **not** change the bind host to `0.0.0.0` unless you specifically intend
-  (and secure) remote access — the interface performs local file operations.
-- `--reload` auto-restarts on code changes (development).
-- **Input** is collected through the form with validation: you can either type a
-  file path / PDB ID / SMILES / compound name, **or upload** a receptor PDB,
-  an SDF/MOL ligand, and a box-reference file directly from the browser. Invalid
-  inputs are rejected with a friendly, helpful message instead of crashing.
-- Web submission writes normal pipeline outputs to `runs/<timestamp>/`; `results.json` and per-pose PDBs are on disk for PyMOL/Chimera.
-- Requires the web extras: `fastapi`, `uvicorn[standard]`, `python-multipart`, `httpx` (install via `pip install -r requirements.txt`).
-
-> Note: the web app runs the same `pipeline` code — the browser is just a convenience front-end over the CLI engine.
+Set backend environment variables using the deployment requirements as the source of truth. Do not expose the Supabase service-role key in frontend environment variables.
 
 ---
 
-## Running tests
+## API overview
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/health` | Backend health and dependency status |
+| POST | `/api/receptor/check-chain-integrity` | Analyse receptor chain continuity and available PDB-header UniProt mapping |
+| POST | `/api/docking/submit` | Submit a docking job |
+| GET | `/api/docking/status/{job_id}` | Retrieve job status |
+| GET | `/api/docking/results/{job_id}` | Retrieve completed docking results |
+| GET | `/api/docking/history` | List the authenticated user's jobs |
+| GET | `/api/docking/jobs/{job_id}/files/{filename}` | Download an available job artifact |
+| POST | `/api/blast` | Run protein or nucleotide BLAST |
+| POST | `/api/msa` | Run multiple sequence alignment |
+
+All protected endpoints require a valid authenticated user session.
+
+---
+
+## Testing
+
+Install development dependencies and run the test suite from the repository root:
 
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest tests/ -q
 ```
 
----
-
-## Reproducibility
-
-Passing `--seed` fixes Vina's random number stream; the same input + seed produces identical poses (verified). `config.txt` records the exact settings for every run.
+The README intentionally does not publish a fixed passing-test count; run the suite against the current checkout for the latest result.
 
 ---
 
-## Project layout
+## Scientific limitations and responsible use
 
-```
-├── PRD.md                 # Product requirements document
-├── pipeline/              # Python package
-│   ├── cli.py             # doctor / run / guided / serve subcommands
-│   ├── validate.py        # shared user-input validation (CLI + web)
-│   ├── web/               # FastAPI browser interface (app.py + templates/)
-│   ├── orchestrator.py    # wires the stages together
-│   ├── receptor_prep.py   # PDB → cleaned PDB + PDBQT
-│   ├── ligand_prep.py     # SMILES/SDF → 3D + PDBQT (Meeko/RDKit)
-│   ├── docking.py         # Vina subprocess + log/pose parsing
-│   ├── analysis.py        # interaction map + ADMET-lite
-│   ├── report.py          # results.json + report.md + per-pose PDBs
-│   ├── box.py             # search-box geometry
-│   ├── deps.py            # environment detection
-│   └── utils.py           # PDB/PubChem fetch, run dirs, logging
-├── bin/vina.exe           # AutoDock Vina 1.2.5 (Windows)
-├── demo/                  # streptavidin–biotin example
-├── tests/                 # unit tests
-└── requirements*.txt
-```
+- Docking affinities are computational predictions, not experimental measurements or absolute binding constants.
+- Rigid-receptor docking does not fully model induced fit or flexible side-chain rearrangements.
+- Protonation states and preparation assumptions can affect predicted poses and scores.
+- Geometric interaction annotations should be reviewed in a molecular visualization tool.
+- A chain-integrity screen does not establish that a receptor is biologically correct or experimentally validated.
+- Homology models and repository structures require appropriate coverage and quality assessment before being used as docking receptors.
+- Do not use docking predictions as the sole basis for medical, clinical, toxicity, or environmental decisions.
+
+Molecular docking should be used ethically and in accordance with applicable law. It must not be used to facilitate harmful substances or weapons. See [SECURITY.md](SECURITY.md) for the project's security and reporting policy.
 
 ---
 
-## Scientific integrity, ethics & responsible use
+## How to cite
 
-### Limitations of predictions
+If you use MOLDOCK in research, cite the project and the underlying methods:
 
-- **Affinities are predictions**, not measurements — useful only for *relative* ranking of candidates, never as absolute binding constants or safety data.
-- Rigid-receptor docking (no induced fit, no flexible side chains).
-- Protonation fixed at the chosen pH; titratable residues may differ in vivo.
-- Interaction mapping uses geometric distance thresholds — always confirm visually.
-- Blind pockets: for high-quality results, center the box on a known site (use `--box-from` or `--box-center`).
-- The bundled AutoDock Vina scoring function is an empirical estimate; it is not a substitute for experimental validation.
+- **MOLDOCK:** Zaiban Khan, *Molecular Docking Pipeline* (see [CITATION.cff](CITATION.cff)).
+- **AutoDock Vina:** O. Trott and A. J. Olson, “AutoDock Vina: improving the speed and accuracy of docking with a new scoring function, efficient optimization, and multithreading,” *Journal of Computational Chemistry* 31 (2010), 455–461. https://doi.org/10.1002/jcc.21334
+- **RDKit:** [RDKit documentation](https://www.rdkit.org).
 
-### Responsible use
+---
 
-Molecular docking is a standard academic technique. We ask users to apply it
-ethically and in line with the law. Predictions here must **not** be used as the
-sole basis for decisions affecting human health or the environment (dosing,
-toxicity clearance, formulation), and must not be used to facilitate harmful
-substances or weapons. For the full policy and how to report concerns, see
-[`SECURITY.md`](SECURITY.md).
+## Contributing and license
 
-### How to cite
+See [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [CHANGELOG.md](CHANGELOG.md).
 
-If you use this tool in research, please cite it and the underlying scorer:
-
-- **This pipeline:** Zaiban Khan, *Molecular Docking Pipeline* (v1.1.0), 2026.
-  `https://github.com/zaibankhan/Molecular-Docking` (see `CITATION.cff`).
-- **AutoDock Vina:** O. Trott & A. J. Olson, *AutoDock Vina: improving the speed
-  and accuracy of docking with a new scoring function, efficient optimization,
-  and multithreading*, J. Comput. Chem. 31 (2010) 455–461.
-  https://doi.org/10.1002/jcc.21334
-- Optional structure toolkit: The RDKit Open-Source Cheminformatics Software,
-  https://www.rdkit.org
-
-## Governance & contributing
-
-See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md),
-and [`CHANGELOG.md`](CHANGELOG.md). This project follows [Keep a Changelog](https://keepachangelog.com/)
-and [Semantic Versioning](https://semver.org/).
-
-## License & attribution
-
-This project is released under the **MIT License** — see [`LICENSE`](LICENSE).
-
-It is an independent project inspired by the MIT-licensed
-[`bio-nexus`](https://github.com/Samadsaifi14/bio-nexus-) platform. AutoDock Vina
-is Apache-2.0 (source: [ccsb-scripps/AutoDock-Vina](https://github.com/ccsb-scripps/AutoDock-Vina))
-— see the PRD appendix for the environment as bundled.
+MOLDOCK is released under the [MIT License](LICENSE).

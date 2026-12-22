@@ -57,8 +57,8 @@ def _analyze_pdb(text: str) -> dict:
         "gap_count": len(gaps),
         "chains_analyzed": [{"chain": chain, "residue_count": len(residues)} for chain, residues in sorted(chains.items())],
         "gaps": gaps,
-        "uniprot_id": accessions[0] if len(accessions) == 1 else None,
-        "uniprot_mapping_status": "pdb_dbref" if len(accessions) == 1 else "not_found_or_ambiguous",
+        "uniprot_id": accessions[0] if gaps and len(accessions) == 1 else None,
+        "uniprot_mapping_status": "pdb_dbref" if gaps and len(accessions) == 1 else ("not_applicable_no_chain_break" if not gaps else "not_found_or_ambiguous"),
         "message": "The receptor has a chain break." if gaps else "No chain breaks detected. Receptor chain integrity is intact.",
         "method": "Consecutive C-alpha coordinate distance (>4.5 Å) and residue-number discontinuity. Numbering gaps are reported separately from geometric breaks."
     }

@@ -14,37 +14,6 @@ _ACCESSION = re.compile(r"^[A-NR-Z][0-9][A-Z0-9]{3}[0-9]$|^[A-NR-Z][0-9][A-Z0-9]
 _SWISSMODEL_BASE = "https://swissmodel.expasy.org"
 
 
-def _require_user(request: Request) -> None:
-    auth: AuthManager = get_auth_manager(request.app)
-    # Repository data is public, but MOLDOCK's API remains behind its normal
-    # authenticated workspace boundary.
-    return None
-
-
-def _normalize_structure(item: dict) -> dict | None:
-    coordinates = item.get("coordinates") or item.get("coordinates_url") or item.get("pdb_url")
-    if not isinstance(coordinates, str):
-        return None
-    parsed = urlparse(coordinates)
-    if parsed.scheme != "https" or parsed.hostname != "swissmodel.expasy.org":
-        return None
-    provider = str(item.get("provider") or item.get("source") or "unknown").lower()
-    template = item.get("template") or item.get("template_id") or item.get("pdb_id")
-    return {
-        "id": str(item.get("id") or item.get("model_id") or template or coordinates),
-        "provider": provider,
-        "template": str(template) if template else None,
-        "from": item.get("from") or item.get("start"),
-        "to": item.get("to") or item.get("end"),
-        "sequence_identity": item.get("seqid") or item.get("sequence_identity"),
-        "sequence_similarity": item.get("seqsim") or item.get("sequence_similarity"),
-        "qmean": item.get("qmean") or item.get("qmean_dis_co") or item.get("qmeandisco_global"),
-        "method": item.get("method") or item.get("experimental_method"),
-        "resolution": item.get("resolution"),
-        "coordinates_url": coordinates,
-    }
-
-
 @router.get("/api/swissmodel/repository/{accession}")
 async def search_swissmodel_repository(accession: str, request: Request):
     auth: AuthManager = get_auth_manager(request.app)
@@ -100,6 +69,9 @@ async def download_swissmodel_pdb(
         async with httpx.AsyncClient(timeout=45.0, follow_redirects=True) as client:
             upstream = await client.get(url, headers={"Accept": "chemical/x-pdb, text/plain", "User-Agent": "MOLDOCK/1.0"})
             upstream.raise_for_status()
+            final_url = urlparse(str(upstream.url))
+            if final_url.scheme != "https" or final_url.hostname != "swissmodel.expasy.org":
+                raise HTTPException(status_code=502, detail="SWISS-MODEL returned an unexpected download destination.")
             body = upstream.content
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail="Could not download the selected PDB structure from SWISS-MODEL.") from exc

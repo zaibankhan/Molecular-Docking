@@ -115,13 +115,12 @@ function fmtNum(v: unknown, digits = 2) {
 function organismFromDescription(description?: string): string {
   if (!description) return "Not available";
   // UniProt/Swiss-Prot titles use OS=... followed by taxonomy metadata.
-  const osMatch = description.match(/\\bOS=(.+?)(?=\\s+(?:OX|GN|PE|SV)=|$)/);
-  if (osMatch?.[1]?.trim()) return osMatch[1].trim().replace(/\\s+/g, " ");
+  const osMatch = description.match(/\bOS=(.+?)(?=\s+(?:OX|GN|PE|SV)=|$)/);
+  if (osMatch?.[1]?.trim()) return osMatch[1].trim().replace(/\s+/g, " ");
   // NCBI titles often append the organism in square brackets.
-  const bracketMatch = description.match(/\\[([^\\]]+)\\]\\s*$/);
+  const bracketMatch = description.match(/\[([^\]]+)\]\s*$/);
   return bracketMatch?.[1]?.trim() || "Not available";
-}
-export function SequenceLabClient() {
+}export function SequenceLabClient() {
   const params = useSearchParams();
   const router = useRouter();
   const { session } = useAuth();

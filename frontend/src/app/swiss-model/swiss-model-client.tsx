@@ -57,13 +57,15 @@ function StructureCard({ item, token }: { item: SwissModelStructure; token: stri
           Download PDB
         </button>
       </div>
-      <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-        <div><dt className="muted text-xs">Sequence identity</dt><dd className="mt-1 font-medium">{displayIdentity(item.sequence_identity)}</dd></div>
-        <div><dt className="muted text-xs">Sequence similarity</dt><dd className="mt-1 font-medium">{display(item.sequence_similarity)}</dd></div>
-        <div><dt className="muted text-xs">QMEAN</dt><dd className="mt-1 font-medium">{display(item.qmean)}</dd></div>
-        <div><dt className="muted text-xs">Resolution</dt><dd className="mt-1 font-medium">{display(item.resolution, item.resolution ? " Å" : "")}</dd></div>
+      <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-5">
+        <div className="rounded-lg border p-3"><dt className="muted text-xs font-semibold uppercase">Template</dt><dd className="mt-2 font-semibold">{display(item.template)}</dd></div>
+        <div className="rounded-lg border p-3"><dt className="muted text-xs font-semibold uppercase">Sequence identity</dt><dd className="mt-2 font-semibold">{displayIdentity(item.sequence_identity)}</dd></div>
+        <div className="rounded-lg border p-3"><dt className="muted text-xs font-semibold uppercase">Coverage</dt><dd className="mt-2 font-semibold">{displayIdentity(item.coverage)}</dd></div>
+        <div className="rounded-lg border p-3"><dt className="muted text-xs font-semibold uppercase">QMEANDisCo</dt><dd className="mt-2 font-semibold">{display(item.qmean)}</dd></div>
+        <div className="rounded-lg border p-3"><dt className="muted text-xs font-semibold uppercase">Residues</dt><dd className="mt-2 font-semibold">{display(item.from)}–{display(item.to)}</dd></div>
       </dl>
-      {item.method && <p className="text-xs muted">Method: {item.method}</p>}
+      <div className="text-xs muted">Created: {display(item.created_date)}</div>
+      {item.method && <p className="text-xs muted">Method: {item.method}{item.resolution ? ` · Resolution: ${item.resolution} Å` : ""}</p>}
     </article>
   );
 }

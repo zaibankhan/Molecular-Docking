@@ -18,6 +18,13 @@ function display(value: number | string | null | undefined, suffix = "") {
   return `${value}${suffix}`;
 }
 
+function displayIdentity(value: number | string | null | undefined) {
+  if (value === null || value === undefined || value === "") return "—";
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return String(value);
+  return `${numeric <= 1 ? (numeric * 100).toFixed(1) : numeric.toFixed(1)}%`;
+}
+
 function StructureCard({ item, token }: { item: SwissModelStructure; token: string | null }) {
   const [downloading, setDownloading] = useState(false);
 
@@ -51,7 +58,7 @@ function StructureCard({ item, token }: { item: SwissModelStructure; token: stri
         </button>
       </div>
       <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-        <div><dt className="muted text-xs">Sequence identity</dt><dd className="mt-1 font-medium">{display(item.sequence_identity, typeof item.sequence_identity === "number" ? "%" : "")}</dd></div>
+        <div><dt className="muted text-xs">Sequence identity</dt><dd className="mt-1 font-medium">{displayIdentity(item.sequence_identity)}</dd></div>
         <div><dt className="muted text-xs">Sequence similarity</dt><dd className="mt-1 font-medium">{display(item.sequence_similarity)}</dd></div>
         <div><dt className="muted text-xs">QMEAN</dt><dd className="mt-1 font-medium">{display(item.qmean)}</dd></div>
         <div><dt className="muted text-xs">Resolution</dt><dd className="mt-1 font-medium">{display(item.resolution, item.resolution ? " Å" : "")}</dd></div>

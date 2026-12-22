@@ -247,3 +247,12 @@ export async function downloadSwissModelPdb(coordinatesUrl: string, token?: stri
   anchor.remove();
   URL.revokeObjectURL(objectUrl);
 }
+
+
+export async function resolveLigandName(name: string, token?: string | null) {
+  return apiFetch<{ smiles: string; name: string; properties?: { cid?: number; formula?: string; molecular_weight?: number; iupac_name?: string } }>(
+    `/api/docking/resolve-ligand?name=${encodeURIComponent(name.trim())}`,
+    {},
+    token
+  );
+}

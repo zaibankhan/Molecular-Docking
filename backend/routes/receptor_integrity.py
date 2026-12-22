@@ -10,7 +10,7 @@ from ..auth import AuthManager, get_auth_manager
 
 router = APIRouter()
 _MAX_PDB_BYTES = 100 * 1024 * 1024
-_UNIPROT = re.compile(r"^[A-NR-Z][0-9][A-Z0-9]{3}[0-9]$|^[A-NR-Z][0-9][A-Z0-9]{8}[0-9]$")
+_UNIPROT = re.compile(r"^(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9][A-Z][A-Z0-9]{2}[0-9]|[A-NR-Z][0-9][A-Z0-9]{8}[0-9])$")
 
 
 def _analyze_pdb(text: str) -> dict:

@@ -307,3 +307,17 @@ def test_chain_integrity_accepts_p_accession_from_pdb_dbref(monkeypatch):
     result = _analyze_pdb(pdb)
     assert result["chain_break_detected"] is True
     assert result["uniprot_id"] == "P07900"
+
+
+def test_chain_integrity_does_not_return_uniprot_without_chain_break():
+    from backend.routes.receptor_integrity import _analyze_pdb
+
+    pdb = "\n".join([
+        "DBREF  1ABC A    1    2  UNP    P07900   PROT_HUMAN       1      2",
+        "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 20.00           C",
+        "ATOM      2  CA  GLY A   2       3.800   0.000   0.000  1.00 20.00           C",
+    ])
+    result = _analyze_pdb(pdb)
+    assert result["chain_break_detected"] is False
+    assert result["uniprot_id"] is None
+    assert result["uniprot_mapping_status"] == "not_applicable_no_chain_break"

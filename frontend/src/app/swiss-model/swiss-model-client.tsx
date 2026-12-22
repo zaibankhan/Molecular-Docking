@@ -18,6 +18,15 @@ function display(value: number | string | null | undefined, suffix = "") {
   return `${value}${suffix}`;
 }
 
+
+function displayDate(value: string | null | undefined) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" }).format(date);
+}
+
 function displayIdentity(value: number | string | null | undefined) {
   if (value === null || value === undefined || value === "") return "—";
   const numeric = Number(value);
@@ -64,7 +73,7 @@ function StructureCard({ item, token }: { item: SwissModelStructure; token: stri
         <div className="rounded-lg border p-3"><dt className="muted text-xs font-semibold uppercase">QMEANDisCo</dt><dd className="mt-2 font-semibold">{display(item.qmean)}</dd></div>
         <div className="rounded-lg border p-3"><dt className="muted text-xs font-semibold uppercase">Residues</dt><dd className="mt-2 font-semibold">{display(item.from)}–{display(item.to)}</dd></div>
       </dl>
-      <div className="text-xs muted">Created: {display(item.created_date)}</div>
+      <div className="text-xs muted">Created: {displayDate(item.created_date)}</div>
       {item.method && <p className="text-xs muted">Method: {item.method}{item.resolution ? ` · Resolution: ${item.resolution} Å` : ""}</p>}
     </article>
   );

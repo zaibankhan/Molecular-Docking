@@ -49,20 +49,64 @@ receptor (PDB file | PDB ID)
                                                per-pose PDBs
 ```
 
-The pipeline handles receptor and ligand preparation, docking, result parsing, and interpretation. The **Receptor Chain Integrity Check** is the only chain-integrity control on the Molecular Docking page. It reports chain-level residue counts and structural discontinuities. If a chain break is detected, it returns the UniProt accession when that information is available in the PDB header. If no chain break is detected, it does not return a UniProt accession.
+## Receptor Integrity & Structure Modelling Workflow
 
-**SWISS-MODEL Repository** is a separate analysis page, alongside BLAST and MSA; it is not a button or embedded workflow on the Molecular Docking page. Users can take the UniProt accession returned by the chain integrity check and enter it on the separate SWISS-MODEL Repository page to search available homology models and experimental structures. A selected available structure can then be downloaded and supplied as the receptor for molecular docking. Repository search retrieves existing entries; it does not generate a new model when no suitable entry is available.
+MOLDOCK provides a molecular docking pipeline with a dedicated **Receptor Chain Integrity Check** to identify potential structural discontinuities before docking.
 
-Alongside docking, the web interface and CLI also include a **Sequence Laboratory**
-—— local, fully offline bioinformatics tools:
-- **BLAST** (`/blast`, `python -m pipeline blast`) — search a protein or
-  nucleotide query against a sequence database. Ranked hits with identity %,
-  coverage %, bit score, E-value and the gapped alignment.
-- **MSA** (`/msa`, `python -m pipeline msa`) — progressive multiple sequence
-  alignment with a UPGMA guide tree, colour-coded rows and a conservation track.
+### 1. Receptor Chain Integrity Check
 
-Both accept pasted or uploaded FASTA and ship with small demo databases, so they
-work with no network access.
+The Molecular Docking workspace includes a dedicated integrity-checking function for uploaded receptors and structures retrieved by PDB ID.
+
+- Reports chain-level residue counts.
+- Identifies residue-numbering discontinuities.
+- Flags potential C-alpha coordinate breaks.
+- Returns the UniProt accession only when a chain break is detected and the accession is available in the PDB header.
+
+**Conditional UniProt identification**
+- **Chain break detected:** The check reports the UniProt accession when available.
+- **No chain break detected:** No UniProt accession is returned.
+
+### 2. SWISS-MODEL Repository
+
+SWISS-MODEL Repository is a separate analysis module with its own dedicated page, alongside BLAST and MSA. It is not a button or embedded workflow on the Molecular Docking page.
+
+When a chain break is detected, users can take the UniProt accession reported by the integrity check and use it to search the SWISS-MODEL Repository.
+
+The module supports:
+- Searching available structures using a UniProt accession.
+- Exploring available homology models and experimental structures.
+- Reviewing model information and selecting a suitable entry.
+- Downloading the selected structure in PDB format.
+- Using the downloaded PDB as the receptor input for molecular docking.
+
+**Note:** The repository provides access to existing structural models. It does not automatically generate a new model when a suitable entry is unavailable.
+
+---
+
+## Sequence Laboratory
+
+MOLDOCK also includes a **Sequence Laboratory** with local bioinformatics tools for protein and nucleotide sequence analysis.
+
+### BLAST — Sequence Similarity Search
+
+Available through `/blast` or `python -m pipeline blast`.
+
+- Supports protein and nucleotide sequence searches.
+- Accepts pasted or uploaded FASTA sequences.
+- Displays ranked sequence matches.
+- Reports sequence identity, query coverage, bit score and E-value.
+- Provides detailed pairwise alignments.
+
+### Multiple Sequence Alignment (MSA)
+
+Available through `/msa` or `python -m pipeline msa`.
+
+- Performs progressive multiple sequence alignment.
+- Generates a UPGMA guide tree.
+- Displays colour-coded aligned sequences.
+- Provides a conservation track to highlight conserved positions.
+
+Both BLAST and MSA include demonstration databases and support local sequence analysis without requiring an external network connection.
 
 ---
 

@@ -222,3 +222,75 @@ def test_backend_blast_does_not_fall_back_to_demo(monkeypatch, tmp_path):
 
     assert response.status_code == 503
     assert "Real NCBI BLAST+" in response.json()["detail"]
+
+
+def test_swissmodel_repository_search_returns_existing_structures(monkeypatch, tmp_path):
+    _backend_environment(monkeypatch, tmp_path)
+    _mock_authenticated_user(monkeypatch)
+
+    class UpstreamResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "result": {
+                    "structures": [
+                        {
+                            "id": "model-1",
+                            "provider": "swissmodel",
+                            "template": "1abc.1.A",
+                            "from": 12,
+                            "to": 220,
+                            "seqid": 0.84,
+                            "qmean": 0.72,
+                            "coordinates": "https://swissmodel.expasy.org/repository/uniprot/P07900.pdb?template=1abc.1.A",
+                        }
+                    ]
+                }
+            }
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def get(self, *args, **kwargs):
+            return UpstreamResponse()
+
+    monkeypatch.setattr("backend.routes.swissmodel.httpx.AsyncClient", FakeAsyncClient)
+    with TestClient(create_app()) as client:
+        response = client.get("/api/swissmodel/repository/P07900")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["accession"] == "P07900"
+    assert payload["count"] == 1
+    assert payload["structures"][0]["template"] == "1abc.1.A"
+    assert payload["structures"][0]["coordinates_url"].startswith("https://swissmodel.expasy.org/")
+
+
+def test_swissmodel_repository_rejects_invalid_accession(monkeypatch, tmp_path):
+    _backend_environment(monkeypatch, tmp_path)
+    _mock_authenticated_user(monkeypatch)
+    with TestClient(create_app()) as client:
+        response = client.get("/api/swissmodel/repository/not-an-accession")
+    assert response.status_code == 422
+
+
+def test_swissmodel_download_rejects_external_url(monkeypatch, tmp_path):
+    _backend_environment(monkeypatch, tmp_path)
+    _mock_authenticated_user(monkeypatch)
+    with TestClient(create_app()) as client:
+        response = client.get(
+            "/api/swissmodel/download",
+            params={"url": "https://example.com/receptor.pdb"},
+        )
+    assert response.status_code == 400

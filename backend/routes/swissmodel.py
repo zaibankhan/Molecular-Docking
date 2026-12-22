@@ -10,7 +10,7 @@ from fastapi.responses import Response
 from ..auth import AuthManager, get_auth_manager
 
 router = APIRouter()
-_ACCESSION = re.compile(r"^[A-NR-Z][0-9][A-Z0-9]{3}[0-9]$|^[A-NR-Z][0-9][A-Z0-9]{8}[0-9]$")
+_ACCESSION = re.compile(r"^(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9][A-Z][A-Z0-9]{2}[0-9]|[A-NR-Z][0-9][A-Z0-9]{8}[0-9])$")
 _SWISSMODEL_BASE = "https://swissmodel.expasy.org"
 
 

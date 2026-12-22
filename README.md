@@ -49,9 +49,7 @@ Receptor (uploaded PDB file or PDB ID)       Ligand (file, SMILES, or compound n
                 it as the receptor for a docking job.
 ```
 
-The SWISS-MODEL lookup is a **separate analysis-page workflow**, not a button or embedded modelling action in the Molecular Docking workspace. The chain-integrity check itself only analyses the receptor and reports a UniProt accession when a chain break is detected and an unambiguous accession is available in the PDB header. When no chain break is detected, it does not return a UniProt accession.
-
-> **Implementation status:** The current repository code includes the docking workspace and receptor chain-integrity endpoint. A SWISS-MODEL Repository page/integration is not present in the current source tree yet; the workflow above documents the intended platform flow, not a currently implemented feature. The repository search retrieves existing entries; it should not be described as generating a new homology model.
+The SWISS-MODEL Repository is a **separate analysis page** at `/swiss-model`, not a button or embedded action inside the Molecular Docking workspace. The chain-integrity check reports a UniProt accession only when a chain break is detected and exactly one unambiguous accession is available in the PDB header. If no chain break is detected, the UniProt accession is returned as `null`. Copy the reported accession and enter it on the separate SWISS-MODEL Repository page. The page retrieves existing repository entries; it does not generate a new homology model.
 
 ### Receptor Chain Integrity Check
 
@@ -66,7 +64,7 @@ It analyses protein C-alpha atoms and reports:
 - The locations and types of detected gaps.
 - A UniProt accession when a single valid accession is found in the PDB `DBREF` / `DBREF1` header records.
 
-The endpoint is `POST /api/receptor/check-chain-integrity`. It accepts either `receptor_file` or `pdb_id` and requires an authenticated request. When a chain break and an unambiguous UniProt accession are both present, the frontend links directly to `/swiss-model?uniprot=<accession>`.
+The endpoint is `POST /api/receptor/check-chain-integrity`. It accepts either `receptor_file` or `pdb_id` and requires an authenticated request. When a chain break and an unambiguous UniProt accession are both present, the API returns that accession for the user to copy into the separate SWISS-MODEL Repository page. No SWISS-MODEL navigation control is embedded in the Molecular Docking workspace.
 
 **Interpretation:** residue-numbering gaps and geometric C-alpha breaks are reported as structural discontinuities. This screening check is not a complete protein-structure validation method. UniProt mapping is read from PDB header records; the endpoint does not independently query UniProt to infer a missing accession.
 

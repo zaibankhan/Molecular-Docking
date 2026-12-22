@@ -26,33 +26,32 @@ receptor (PDB file | PDB ID)
         │                                                 │
         └── Chain break detected                          │
                  ▼                                        │
-       SWISS-MODEL Repository                             │
-       (search by UniProt accession)                      │
-                 ▼                                        │
-       Review available homology models                   │
-       and experimental structures                        │
-                 ▼                                        │
-       Select and download model (PDB)                    │
+       Return UniProt accession                           │
+       (only when a chain break is detected)              │
                  │                                        │
-                 └──────────────┬─────────────────────────┘
-                                ▼
-                    prepared receptor.pdbqt
-                                │
-                                ▼
-                 AutoDock Vina 1.2.5
-                 (search box from ligand centroid,
-                  explicit coordinates or reference pocket)
-                                ▼
-                 pose ranking · interaction map
-                 (H-bonds, hydrophobic, salt bridges)
-                                ▼
-                 ADMET-lite (Lipinski) · results.json
-                 + report.md + per-pose PDBs
+                 │                                        │
+                 └────────────────────────────────────────┤
+                                                          ▼
+                                              prepared receptor.pdbqt
+                                                          │
+                                                          ▼
+                                               AutoDock Vina 1.2.5
+                                               (search box from ligand
+                                                centroid, explicit coords,
+                                                or reference pocket file)
+                                                          ▼
+                                               pose ranking · interaction map
+                                               (H-bonds, hydrophobic,
+                                                salt bridges)
+                                                          ▼
+                                               ADMET-lite (Lipinski) ·
+                                               results.json + report.md +
+                                               per-pose PDBs
 ```
 
-The pipeline handles receptor and ligand preparation, docking, result parsing, and interpretation. Before docking, the receptor can be checked for chain-level residue counts, residue-numbering gaps, and potential C-alpha coordinate breaks.
+The pipeline handles receptor and ligand preparation, docking, result parsing, and interpretation. The **Receptor Chain Integrity Check** is the only chain-integrity control on the Molecular Docking page. It reports chain-level residue counts and structural discontinuities. If a chain break is detected, it returns the UniProt accession when that information is available in the PDB header. If no chain break is detected, it does not return a UniProt accession.
 
-If a chain break is detected, the user can search the **SWISS-MODEL Repository** using a UniProt accession, review the available homology models and experimental structures, select a suitable entry, and download its PDB structure. The selected downloaded structure is then used as the receptor input for molecular docking. The repository lookup retrieves existing entries; it does not generate a new model when no suitable entry is available.
+**SWISS-MODEL Repository** is a separate analysis page, alongside BLAST and MSA; it is not a button or embedded workflow on the Molecular Docking page. Users can take the UniProt accession returned by the chain integrity check and enter it on the separate SWISS-MODEL Repository page to search available homology models and experimental structures. A selected available structure can then be downloaded and supplied as the receptor for molecular docking. Repository search retrieves existing entries; it does not generate a new model when no suitable entry is available.
 
 Alongside docking, the web interface and CLI also include a **Sequence Laboratory**
 —— local, fully offline bioinformatics tools:

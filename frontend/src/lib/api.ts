@@ -193,3 +193,57 @@ export async function downloadJobFile(path: string, filename: string, token?: st
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+
+export type SwissModelStructure = {
+  id: string;
+  provider: string;
+  template: string | null;
+  from: number | string | null;
+  to: number | string | null;
+  sequence_identity: number | string | null;
+  sequence_similarity: number | string | null;
+  coverage: number | string | null;
+  qmean: number | string | null;
+  created_date: string | null;
+  method: string | null;
+  resolution: number | string | null;
+  coordinates_url: string;
+};
+
+export type SwissModelRepositoryResponse = {
+  accession: string;
+  entry_url: string;
+  count: number;
+  structures: SwissModelStructure[];
+  message: string;
+};
+
+export async function searchSwissModelRepository(accession: string, token?: string | null) {
+  return apiFetch<SwissModelRepositoryResponse>(
+    `/api/swissmodel/repository/${encodeURIComponent(accession.trim().toUpperCase())}`,
+    {},
+    token
+  );
+}
+
+export async function downloadSwissModelPdb(coordinatesUrl: string, token?: string | null) {
+  const url = new URL(`${getApiBaseUrl()}/api/swissmodel/download`, window.location.origin);
+  url.searchParams.set("url", coordinatesUrl);
+  const headers = new Headers();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(url.toString(), { headers, cache: "no-store" });
+  if (!response.ok) {
+    const data = await parseResponse(response);
+    throw new ApiError(extractErrorMessage(data, response.status), response.status, data);
+  }
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = "swissmodel-receptor.pdb";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(objectUrl);
+}

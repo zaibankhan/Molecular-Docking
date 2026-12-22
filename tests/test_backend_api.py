@@ -222,3 +222,224 @@ def test_backend_blast_does_not_fall_back_to_demo(monkeypatch, tmp_path):
 
     assert response.status_code == 503
     assert "Real NCBI BLAST+" in response.json()["detail"]
+
+
+def test_swissmodel_repository_search_returns_existing_structures(monkeypatch, tmp_path):
+    _backend_environment(monkeypatch, tmp_path)
+    _mock_authenticated_user(monkeypatch)
+
+    class UpstreamResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "result": {
+                    "structures": [
+                        {
+                            "id": "model-1",
+                            "provider": "swissmodel",
+                            "template": "1abc.1.A",
+                            "from": 12,
+                            "to": 220,
+                            "seqid": 0.84,
+                            "qmean": 0.72,
+                            "coordinates": "https://swissmodel.expasy.org/repository/uniprot/P07900.pdb?template=1abc.1.A",
+                        }
+                    ]
+                }
+            }
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def get(self, *args, **kwargs):
+            return UpstreamResponse()
+
+    monkeypatch.setattr("backend.routes.swissmodel.httpx.AsyncClient", FakeAsyncClient)
+    with TestClient(create_app()) as client:
+        response = client.get("/api/swissmodel/repository/P07900")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["accession"] == "P07900"
+    assert payload["count"] == 1
+    assert payload["structures"][0]["template"] == "1abc.1.A"
+    assert payload["structures"][0]["coordinates_url"].startswith("https://swissmodel.expasy.org/")
+
+
+def test_swissmodel_repository_rejects_invalid_accession(monkeypatch, tmp_path):
+    _backend_environment(monkeypatch, tmp_path)
+    _mock_authenticated_user(monkeypatch)
+    with TestClient(create_app()) as client:
+        response = client.get("/api/swissmodel/repository/not-an-accession")
+    assert response.status_code == 422
+
+
+def test_swissmodel_download_rejects_external_url(monkeypatch, tmp_path):
+    _backend_environment(monkeypatch, tmp_path)
+    _mock_authenticated_user(monkeypatch)
+    with TestClient(create_app()) as client:
+        response = client.get(
+            "/api/swissmodel/download",
+            params={"url": "https://example.com/receptor.pdb"},
+        )
+    assert response.status_code == 400
+
+
+def test_chain_integrity_accepts_p_accession_from_pdb_dbref(monkeypatch):
+    from backend.routes.receptor_integrity import _analyze_pdb
+
+    pdb = "\n".join([
+        "DBREF  1ABC A    1    2  UNP    P07900   PROT_HUMAN       1      2",
+        "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 20.00           C",
+        "ATOM      2  CA  GLY A   3      10.000   0.000   0.000  1.00 20.00           C",
+    ])
+    result = _analyze_pdb(pdb)
+    assert result["chain_break_detected"] is True
+    assert result["uniprot_id"] == "P07900"
+
+
+def test_chain_integrity_does_not_return_uniprot_without_chain_break():
+    from backend.routes.receptor_integrity import _analyze_pdb
+
+    pdb = "\n".join([
+        "DBREF  1ABC A    1    2  UNP    P07900   PROT_HUMAN       1      2",
+        "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 20.00           C",
+        "ATOM      2  CA  GLY A   2       3.800   0.000   0.000  1.00 20.00           C",
+    ])
+    result = _analyze_pdb(pdb)
+    assert result["chain_break_detected"] is False
+    assert result["uniprot_id"] is None
+    assert result["uniprot_mapping_status"] == "not_applicable_no_chain_break"
+
+
+def test_chain_integrity_parses_uniprot_from_dbref2_record():
+    from backend.routes.receptor_integrity import _analyze_pdb
+
+    pdb = "\n".join([
+        "DBREF1 1ABC A    1    2  UNP  PROT_HUMAN",
+        "DBREF2 1ABC A P07900 1 2",
+        "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 20.00           C",
+        "ATOM      2  CA  GLY A   3      10.000   0.000   0.000  1.00 20.00           C",
+    ])
+    result = _analyze_pdb(pdb)
+    assert result["chain_break_detected"] is True
+    assert result["uniprot_id"] == "P07900"
+
+
+
+def test_chain_integrity_resolves_uniprot_from_rcsb_when_dbref_is_missing(monkeypatch):
+    from backend.routes.receptor_integrity import _resolve_uniprot_from_rcsb
+
+    class FakeResponse:
+        def __init__(self, payload, status_code=200):
+            self._payload = payload
+            self.status_code = status_code
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise RuntimeError("unexpected HTTP error")
+
+        def json(self):
+            return self._payload
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def get(self, url):
+            if url.endswith("/core/entry/1ABC"):
+                return FakeResponse({"rcsb_entry_info": {"polymer_entity_count": 1}})
+            if url.endswith("/core/polymer_entity/1ABC/1"):
+                return FakeResponse({
+                    "rcsb_polymer_entity_container_identifiers": {
+                        "auth_asym_ids": ["A", "B"],
+                        "uniprot_ids": ["P07900"],
+                    }
+                })
+            raise AssertionError(f"Unexpected RCSB URL: {url}")
+
+    monkeypatch.setattr(
+        "backend.routes.receptor_integrity.httpx.AsyncClient", FakeAsyncClient
+    )
+    pdb = "HEADER    TEST PROTEIN".ljust(62) + "1ABC" + "\\n"
+    import asyncio
+    assert asyncio.run(_resolve_uniprot_from_rcsb(pdb, {"A"})) == "P07900"
+
+def test_swissmodel_download_blocks_pdb_with_chain_break(monkeypatch, tmp_path):
+    _backend_environment(monkeypatch, tmp_path)
+    _mock_authenticated_user(monkeypatch)
+    pdb = "\\n".join([
+        "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 20.00           C",
+        "ATOM      2  CA  GLY A   3      10.000   0.000   0.000  1.00 20.00           C",
+    ]).encode()
+
+    class UpstreamResponse:
+        status_code = 200
+        url = "https://swissmodel.expasy.org/repository/uniprot/P07900.pdb?template=1abc.1.A"
+        content = pdb
+        def raise_for_status(self):
+            return None
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *args): return None
+        async def get(self, *args, **kwargs): return UpstreamResponse()
+
+    monkeypatch.setattr("backend.routes.swissmodel.httpx.AsyncClient", FakeAsyncClient)
+    with TestClient(create_app()) as client:
+        response = client.get(
+            "/api/swissmodel/download",
+            params={"url": "https://swissmodel.expasy.org/repository/uniprot/P07900.pdb?template=1abc.1.A"},
+        )
+    assert response.status_code == 422
+    assert "PDB download blocked" in response.json()["detail"]
+    assert "chain A" in response.json()["detail"]
+
+
+def test_swissmodel_download_allows_intact_pdb(monkeypatch, tmp_path):
+    _backend_environment(monkeypatch, tmp_path)
+    _mock_authenticated_user(monkeypatch)
+    pdb = "\\n".join([
+        "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 20.00           C",
+        "ATOM      2  CA  GLY A   2       3.800   0.000   0.000  1.00 20.00           C",
+    ]).encode()
+
+    class UpstreamResponse:
+        status_code = 200
+        url = "https://swissmodel.expasy.org/repository/uniprot/P07900.pdb?template=1abc.1.A"
+        content = pdb
+        def raise_for_status(self):
+            return None
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *args): return None
+        async def get(self, *args, **kwargs): return UpstreamResponse()
+
+    monkeypatch.setattr("backend.routes.swissmodel.httpx.AsyncClient", FakeAsyncClient)
+    with TestClient(create_app()) as client:
+        response = client.get(
+            "/api/swissmodel/download",
+            params={"url": "https://swissmodel.expasy.org/repository/uniprot/P07900.pdb?template=1abc.1.A"},
+        )
+    assert response.status_code == 200
+    assert response.content == pdb

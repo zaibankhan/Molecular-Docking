@@ -321,3 +321,17 @@ def test_chain_integrity_does_not_return_uniprot_without_chain_break():
     assert result["chain_break_detected"] is False
     assert result["uniprot_id"] is None
     assert result["uniprot_mapping_status"] == "not_applicable_no_chain_break"
+
+
+def test_chain_integrity_parses_uniprot_from_dbref2_record():
+    from backend.routes.receptor_integrity import _analyze_pdb
+
+    pdb = "\n".join([
+        "DBREF1 1ABC A    1    2  UNP  PROT_HUMAN",
+        "DBREF2 1ABC A P07900 1 2",
+        "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 20.00           C",
+        "ATOM      2  CA  GLY A   3      10.000   0.000   0.000  1.00 20.00           C",
+    ])
+    result = _analyze_pdb(pdb)
+    assert result["chain_break_detected"] is True
+    assert result["uniprot_id"] == "P07900"

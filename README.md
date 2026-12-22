@@ -18,30 +18,41 @@ interface** (`python -m pipeline serve`).
 
 ```
 receptor (PDB file | PDB ID)
+        │                           ligand (SMILES | SDF/MOL file | compound name)
+        ▼                                        ▼
+ Receptor Chain Integrity Check      prepared ligand.pdbqt (Meeko torsion tree)
         │
-        ▼
- Receptor Chain Integrity Check
- (chain-wise residue counts · numbering gaps ·
-  potential C-alpha coordinate breaks · UniProt mapping*)
-        │
-        ▼
- prepared receptor.pdbqt             ligand (SMILES | SDF/MOL file | compound name)
-        │                                          ▼
-        └────────────────────────────── prepared ligand.pdbqt (Meeko torsion tree)
-                       │
-                       ▼
-     AutoDock Vina 1.2.5  (search box from ligand centroid, explicit coords,
-                           or a reference pocket file)
-                       ▼
-       pose ranking · interaction map (H-bonds, hydrophobic, salt bridges)
-                       ▼
-       ADMET-lite (Lipinski) · results.json + report.md + per-pose PDBs
+        ├── No chain break ───────────────────────────────┐
+        │                                                 │
+        └── Chain break detected                          │
+                 ▼                                        │
+       SWISS-MODEL Repository                             │
+       (search by UniProt accession)                      │
+                 ▼                                        │
+       Review available homology models                   │
+       and experimental structures                        │
+                 ▼                                        │
+       Select and download model (PDB)                    │
+                 │                                        │
+                 └──────────────┬─────────────────────────┘
+                                ▼
+                    prepared receptor.pdbqt
+                                │
+                                ▼
+                 AutoDock Vina 1.2.5
+                 (search box from ligand centroid,
+                  explicit coordinates or reference pocket)
+                                ▼
+                 pose ranking · interaction map
+                 (H-bonds, hydrophobic, salt bridges)
+                                ▼
+                 ADMET-lite (Lipinski) · results.json
+                 + report.md + per-pose PDBs
 ```
 
-*UniProt mapping is shown when accession information is available in the PDB header.
-The chain integrity check is available in the docking workspace for uploaded
-receptors and PDB-ID-based receptors. Potential coordinate breaks are flagged
-using consecutive C-alpha distances greater than 4.5 Å.
+The pipeline handles receptor and ligand preparation, docking, result parsing, and interpretation. Before docking, the receptor can be checked for chain-level residue counts, residue-numbering gaps, and potential C-alpha coordinate breaks.
+
+If a chain break is detected, the user can search the **SWISS-MODEL Repository** using a UniProt accession, review the available homology models and experimental structures, select a suitable entry, and download its PDB structure. The selected downloaded structure is then used as the receptor input for molecular docking. The repository lookup retrieves existing entries; it does not generate a new model when no suitable entry is available.
 
 Alongside docking, the web interface and CLI also include a **Sequence Laboratory**
 —— local, fully offline bioinformatics tools:

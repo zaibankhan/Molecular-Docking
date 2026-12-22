@@ -25,6 +25,7 @@ import {
   getDockingResults,
   getDockingStatus,
   submitDocking,
+  resolveLigandName,
   type ApiJob,
   type DockingResultsResponse,
 } from "@/lib/api";
@@ -80,6 +81,7 @@ export function DockingWorkspace() {
   const [ligandFile, setLigandFile] = useState<File | null>(null);
   const [smiles, setSmiles] = useState("");
   const [compoundName, setCompoundName] = useState("");
+  const [resolvingLigand, setResolvingLigand] = useState(false);
 
   const [boxCenter, setBoxCenter] = useState("");
   const [boxSize, setBoxSize] = useState("20,20,20");
@@ -346,7 +348,28 @@ export function DockingWorkspace() {
                   <label className="block">
                     <span className="label">Compound name</span>
                     <input className="input" placeholder="e.g. aspirin" value={compoundName} onChange={(e) => setCompoundName(e.target.value)} />
-                    <p className="mt-2 text-xs muted">Compound names are resolved by the backend pipeline (network-dependent).</p>
+                    <p className="mt-2 text-xs muted">Enter a compound name, then retrieve its SMILES from PubChem.</p>
+                    <button
+                      type="button"
+                      className="btn-secondary mt-3 !py-2"
+                      disabled={!compoundName.trim() || resolvingLigand}
+                      onClick={async () => {
+                        if (!compoundName.trim() || resolvingLigand) return;
+                        setResolvingLigand(true);
+                        try {
+                          const resolved = await resolveLigandName(compoundName, token);
+                          setSmiles(resolved.smiles);
+                          setLigandMode("smiles");
+                          toast.success(`SMILES retrieved from PubChem for ${resolved.name}.`);
+                        } catch (error) {
+                          toast.error(error instanceof Error ? error.message : "PubChem lookup failed.");
+                        } finally {
+                          setResolvingLigand(false);
+                        }
+                      }}
+                    >
+                      {resolvingLigand ? "Looking up on PubChem..." : "Get SMILES from name (PubChem)"}
+                    </button>
                   </label>
                 )}
                 <div className={`mt-3 text-sm ${ligandStatus.ok ? "text-emerald-700 dark:text-emerald-300" : "muted"}`}>{ligandStatus.text}</div>

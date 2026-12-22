@@ -196,6 +196,33 @@ Security & privacy:
 
 > Note: the web app runs the same `pipeline` code — the browser is just a convenience front-end over the CLI engine.
 
+
+---
+
+## Receptor Chain Integrity Check
+
+MOLDOCK includes a **Receptor Chain Integrity Check** to help inspect a receptor structure before molecular docking. It is available in the docking workspace for both receptor input methods:
+
+- **Upload receptor:** select a receptor structure file and run the integrity check.
+- **PDB ID:** enter a four-character PDB identifier and run the check on the retrieved structure.
+
+The check reports chain-level structural information, including:
+
+- Residue counts for each detected chain.
+- Residue-numbering discontinuities and their positions.
+- Potential coordinate breaks identified from consecutive C-alpha atom distances greater than **4.5 Å**.
+- UniProt accession information when it is present in the structure's PDB `DBREF` / `DBREF1` header records.
+
+### API endpoint
+
+```http
+POST /api/receptor/check-chain-integrity
+```
+
+The endpoint accepts either a receptor file upload (`receptor_file`) or a PDB identifier (`pdb_id`). The request is protected by the application's authentication layer.
+
+**Interpretation note:** this is a structural integrity screening step, not a complete validation of a protein structure. Missing or ambiguous database-reference records may prevent UniProt accession mapping, and flagged coordinate distances should be reviewed in the context of the structure before deciding whether the receptor is suitable for docking.
+
 ---
 
 ## Running tests

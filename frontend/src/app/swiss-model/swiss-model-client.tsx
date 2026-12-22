@@ -75,7 +75,7 @@ export function SwissModelClient() {
     if (!fromUrl) return;
     const normalized = fromUrl.trim().toUpperCase();
     setAccession(normalized);
-    if (!/^[A-NR-Z][0-9][A-Z0-9]{3}[0-9]$|^[A-NR-Z][0-9][A-Z0-9]{8}[0-9]$/.test(normalized)) return;
+    if (!/^(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9][A-Z][A-Z0-9]{2}[0-9]|[A-NR-Z][0-9][A-Z0-9]{8}[0-9])$/.test(normalized)) return;
     let active = true;
     setLoading(true);
     setError(null);
@@ -89,7 +89,7 @@ export function SwissModelClient() {
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const normalized = accession.trim().toUpperCase();
-    if (!/^[A-NR-Z][0-9][A-Z0-9]{3}[0-9]$|^[A-NR-Z][0-9][A-Z0-9]{8}[0-9]$/.test(normalized)) {
+    if (!/^(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9][A-Z][A-Z0-9]{2}[0-9]|[A-NR-Z][0-9][A-Z0-9]{8}[0-9])$/.test(normalized)) {
       setError("Enter a valid UniProt accession, for example P07900.");
       setData(null);
       return;

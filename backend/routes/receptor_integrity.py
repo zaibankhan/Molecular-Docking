@@ -13,6 +13,72 @@ _MAX_PDB_BYTES = 100 * 1024 * 1024
 _UNIPROT = re.compile(r"^(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9][A-Z][A-Z0-9]{2}[0-9]|[A-NR-Z][0-9][A-Z0-9]{8}[0-9])$")
 
 
+def _pdb_entry_id(text: str) -> str | None:
+    """Read the four-character RCSB entry identifier from a legacy PDB HEADER."""
+    for line in text.splitlines():
+        if line.startswith("HEADER") and len(line) >= 66:
+            entry_id = line[62:66].strip().upper()
+            if re.fullmatch(r"[A-Z0-9]{4}", entry_id):
+                return entry_id
+    return None
+
+
+async def _resolve_uniprot_from_rcsb(
+    text: str, affected_chains: set[str]
+) -> str | None:
+    """Resolve affected author chains through RCSB metadata when DBREF is absent."""
+    entry_id = _pdb_entry_id(text)
+    if not entry_id or not affected_chains:
+        return None
+
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            entry_response = await client.get(
+                f"https://data.rcsb.org/rest/v1/core/entry/{entry_id}"
+            )
+            entry_response.raise_for_status()
+            entity_count = int(
+                entry_response.json().get("rcsb_entry_info", {}).get(
+                    "polymer_entity_count", 0
+                )
+            )
+            if entity_count < 1 or entity_count > 500:
+                return None
+
+            accessions: set[str] = set()
+            for entity_id in range(1, entity_count + 1):
+                entity_response = await client.get(
+                    f"https://data.rcsb.org/rest/v1/core/polymer_entity/{entry_id}/{entity_id}"
+                )
+                if entity_response.status_code == 404:
+                    continue
+                entity_response.raise_for_status()
+                payload = entity_response.json()
+                identifiers = payload.get(
+                    "rcsb_polymer_entity_container_identifiers", {}
+                )
+                author_chains = {
+                    str(chain).strip()
+                    for chain in identifiers.get("auth_asym_ids", [])
+                }
+                if not (author_chains & affected_chains):
+                    continue
+
+                entity_accessions = identifiers.get("uniprot_ids") or [
+                    item.get("database_accession")
+                    for item in identifiers.get("reference_sequence_identifiers", [])
+                    if item.get("database_name", "").lower() == "uniprot"
+                ]
+                accessions.update(
+                    accession for accession in entity_accessions
+                    if isinstance(accession, str) and _UNIPROT.fullmatch(accession)
+                )
+
+        return next(iter(accessions)) if len(accessions) == 1 else None
+    except (httpx.HTTPError, ValueError, TypeError):
+        return None
+
+
 def _analyze_pdb(text: str) -> dict:
     chains: dict[str, dict[tuple[int, str], tuple[float, float, float]]] = {}
     uniprot: dict[str, str] = {}
@@ -103,4 +169,11 @@ async def check_uploaded_receptor_integrity(
             raise HTTPException(status_code=404, detail=f"RCSB did not return a valid PDB structure for {code}.")
     else:
         raise HTTPException(status_code=400, detail="Provide either an uploaded PDB file or a valid 4-character PDB ID.")
-    return _analyze_pdb(text)
+    result = _analyze_pdb(text)
+    if result["chain_break_detected"] and not result["uniprot_id"]:
+        affected_chains = {gap["chain"] for gap in result["gaps"]}
+        accession = await _resolve_uniprot_from_rcsb(text, affected_chains)
+        if accession:
+            result["uniprot_id"] = accession
+            result["uniprot_mapping_status"] = "rcsb_data_api"
+    return result

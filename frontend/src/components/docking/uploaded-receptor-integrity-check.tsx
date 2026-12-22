@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { CheckCircle2, AlertTriangle, Copy, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
@@ -73,13 +72,6 @@ export function UploadedReceptorIntegrityCheck({ file, pdbId, token }: { file: F
               </div>
             ) : <p className="muted">UniProt ID could not be reliably identified from the uploaded PDB header.</p>}
           </div>
-          {result.chain_break_detected && result.uniprot_id && (
-            <div className="mt-4">
-              <Link className="btn-primary !py-2" href={`/swiss-model?uniprot=${encodeURIComponent(result.uniprot_id)}`}>
-                Search this UniProt ID in SWISS-MODEL Repository
-              </Link>
-            </div>
-          )}
           <p className="mt-3 text-xs muted">{result.method}</p>
         </div>
       )}

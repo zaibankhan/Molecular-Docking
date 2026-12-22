@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import Response
 
 from ..auth import AuthManager, get_auth_manager
+from .receptor_integrity import _analyze_pdb
 
 router = APIRouter()
 _ACCESSION = re.compile(r"^(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9][A-Z][A-Z0-9]{2}[0-9]|[A-NR-Z][0-9][A-Z0-9]{8}[0-9])$")
@@ -122,6 +123,29 @@ async def download_swissmodel_pdb(
 
     if b"ATOM  " not in body and b"HETATM" not in body:
         raise HTTPException(status_code=502, detail="The selected repository coordinate file is not a valid PDB structure.")
+
+    try:
+        integrity = _analyze_pdb(body.decode("utf-8", errors="replace"))
+    except HTTPException as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=f"SWISS-MODEL structure failed receptor integrity validation: {exc.detail}",
+        ) from exc
+    if integrity["chain_break_detected"]:
+        affected = ", ".join(
+            f"chain {gap['chain']} ({gap['from_residue']}–{gap['to_residue']})"
+            for gap in integrity["gaps"][:8]
+        )
+        extra = " and additional breaks" if len(integrity["gaps"]) > 8 else ""
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "PDB download blocked: this SWISS-MODEL structure contains "
+                f"{integrity['gap_count']} chain break(s): {affected}{extra}. "
+                "Choose another repository structure with intact chains."
+            ),
+        )
+
     return Response(
         content=body,
         media_type="chemical/x-pdb",

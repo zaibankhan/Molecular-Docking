@@ -33,6 +33,9 @@ receptor (PDB file | PDB ID)
 
 The pipeline handles preparation, execution, parsing, and interpretation automatically.
 
+
+It also includes a **Receptor Chain Integrity Check** in the docking workspace. Before docking, users can check an uploaded receptor or a receptor fetched by PDB ID for chain-wise residue counts, residue-numbering gaps, and potential C-alpha coordinate breaks (>4.5 Å). UniProt accession details are reported when available in the PDB header.
+
 Alongside docking, the web interface and CLI also include a **Sequence Laboratory**
 —— local, fully offline bioinformatics tools:
 - **BLAST** (`/blast`, `python -m pipeline blast`) — search a protein or

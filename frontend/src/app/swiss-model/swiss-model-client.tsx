@@ -72,8 +72,19 @@ export function SwissModelClient() {
 
   useEffect(() => {
     const fromUrl = searchParams.get("uniprot");
-    if (fromUrl) setAccession(fromUrl.toUpperCase());
-  }, [searchParams]);
+    if (!fromUrl) return;
+    const normalized = fromUrl.trim().toUpperCase();
+    setAccession(normalized);
+    if (!/^[A-NR-Z][0-9][A-Z0-9]{3}[0-9]$|^[A-NR-Z][0-9][A-Z0-9]{8}[0-9]$/.test(normalized)) return;
+    let active = true;
+    setLoading(true);
+    setError(null);
+    searchSwissModelRepository(normalized, token)
+      .then((result) => { if (active) setData(result); })
+      .catch((err) => { if (active) setError(err instanceof Error ? err.message : "Repository search failed."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [searchParams, token]);
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

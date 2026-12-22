@@ -7,9 +7,7 @@
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
 A self-contained, reproducible **receptor + ligand → AutoDock Vina docking →
-interaction report** pipeline. Reference implementation inspired by the docking
-module of the open-source [bio-nexus](https://github.com/Samadsaifi14/bio-nexus-)
-platform, scoped as a small standalone project.
+interaction report** pipeline.Scoped as a small standalone project.
 
 One command in → one interpreted report out — via the **CLI or a local browser
 interface** (`python -m pipeline serve`).

@@ -18,10 +18,17 @@ interface** (`python -m pipeline serve`).
 
 ```
 receptor (PDB file | PDB ID)
-        │                           ligand (SMILES | SDF/MOL file | compound name)
-        ▼                                        ▼
- prepared receptor.pdbqt            prepared ligand.pdbqt (Meeko torsion tree)
-        └──────────────┬─────────────────────────┘
+        │
+        ▼
+ Receptor Chain Integrity Check
+ (chain-wise residue counts · numbering gaps ·
+  potential C-alpha coordinate breaks · UniProt mapping*)
+        │
+        ▼
+ prepared receptor.pdbqt             ligand (SMILES | SDF/MOL file | compound name)
+        │                                          ▼
+        └────────────────────────────── prepared ligand.pdbqt (Meeko torsion tree)
+                       │
                        ▼
      AutoDock Vina 1.2.5  (search box from ligand centroid, explicit coords,
                            or a reference pocket file)
@@ -31,10 +38,10 @@ receptor (PDB file | PDB ID)
        ADMET-lite (Lipinski) · results.json + report.md + per-pose PDBs
 ```
 
-The pipeline handles preparation, execution, parsing, and interpretation automatically.
-
-
-It also includes a **Receptor Chain Integrity Check** in the docking workspace. Before docking, users can check an uploaded receptor or a receptor fetched by PDB ID for chain-wise residue counts, residue-numbering gaps, and potential C-alpha coordinate breaks (>4.5 Å). UniProt accession details are reported when available in the PDB header.
+*UniProt mapping is shown when accession information is available in the PDB header.
+The chain integrity check is available in the docking workspace for uploaded
+receptors and PDB-ID-based receptors. Potential coordinate breaks are flagged
+using consecutive C-alpha distances greater than 4.5 Å.
 
 Alongside docking, the web interface and CLI also include a **Sequence Laboratory**
 —— local, fully offline bioinformatics tools:

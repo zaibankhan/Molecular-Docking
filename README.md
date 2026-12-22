@@ -85,28 +85,29 @@ The module supports:
 
 ## Sequence Laboratory
 
-MOLDOCK also includes a **Sequence Laboratory** with local bioinformatics tools for protein and nucleotide sequence analysis.
+MOLDOCK includes a **Sequence Laboratory** that brings together two complementary sequence-analysis tools: **BLAST** for sequence similarity searching and **Multiple Sequence Alignment (MSA)** for comparing related sequences.
 
 ### BLAST — Sequence Similarity Search
 
-Available through `/blast` or `python -m pipeline blast`.
+Open the dedicated [BLAST page](/blast) to compare a protein or nucleotide query against a sequence database.
 
-- Supports protein and nucleotide sequence searches.
 - Accepts pasted or uploaded FASTA sequences.
-- Displays ranked sequence matches.
+- Searches for similar protein or nucleotide sequences.
+- Ranks matching database records.
 - Reports sequence identity, query coverage, bit score and E-value.
-- Provides detailed pairwise alignments.
+- Displays detailed pairwise alignments.
 
 ### Multiple Sequence Alignment (MSA)
 
-Available through `/msa` or `python -m pipeline msa`.
+Open the dedicated [MSA page](/msa) to align multiple related protein or nucleotide sequences and examine their conserved regions.
 
+- Accepts pasted or uploaded FASTA sequences.
 - Performs progressive multiple sequence alignment.
 - Generates a UPGMA guide tree.
 - Displays colour-coded aligned sequences.
 - Provides a conservation track to highlight conserved positions.
 
-Both BLAST and MSA include demonstration databases and support local sequence analysis without requiring an external network connection.
+Both tools include demonstration databases and support local sequence analysis without requiring an external network connection.
 
 ---
 

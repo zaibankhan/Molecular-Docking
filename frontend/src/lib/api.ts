@@ -203,7 +203,9 @@ export type SwissModelStructure = {
   to: number | string | null;
   sequence_identity: number | string | null;
   sequence_similarity: number | string | null;
+  coverage: number | string | null;
   qmean: number | string | null;
+  created_date: string | null;
   method: string | null;
   resolution: number | string | null;
   coordinates_url: string;

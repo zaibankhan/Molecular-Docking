@@ -88,14 +88,34 @@ async def search_swissmodel_repository(accession: str, request: Request):
     # The API can also return experimental PDB entries; those were not part
     # of the previous MOLDOCK result list.
     structures = []
-    for item in raw_structures:
-        if not isinstance(item, dict):
-            continue
-        normalized = _normalize_structure(item)
-        if not normalized:
-            continue
-        provider = normalized["provider"].replace("-", "").replace("_", "").lower()
-        if provider == "swissmodel":
+    async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+        for item in raw_structures:
+            if not isinstance(item, dict):
+                continue
+            normalized = _normalize_structure(item)
+            if not normalized:
+                continue
+            provider = normalized["provider"].replace("-", "").replace("_", "").lower()
+            if provider != "swissmodel":
+                continue
+
+            # Only list models whose actual coordinate file passes the same
+            # integrity check enforced by the download endpoint.
+            try:
+                pdb_response = await client.get(
+                    normalized["coordinates_url"],
+                    headers={"Accept": "chemical/x-pdb, text/plain", "User-Agent": "MOLDOCK/1.0"},
+                )
+                pdb_response.raise_for_status()
+                pdb_body = pdb_response.content
+                if b"ATOM  " not in pdb_body and b"HETATM" not in pdb_body:
+                    continue
+                integrity = _analyze_pdb(pdb_body.decode("utf-8", errors="replace"))
+                if integrity["chain_break_detected"]:
+                    continue
+            except (httpx.HTTPError, HTTPException, UnicodeError):
+                continue
+
             structures.append(normalized)
     return {
         "accession": accession,

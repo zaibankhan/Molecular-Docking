@@ -84,7 +84,19 @@ async def search_swissmodel_repository(accession: str, request: Request):
     raw_structures = result.get("structures", []) if isinstance(result, dict) else []
     if not isinstance(raw_structures, list):
         raw_structures = []
-    structures = [normalized for item in raw_structures if isinstance(item, dict) if (normalized := _normalize_structure(item))]
+    # Keep the repository view focused on SWISS-MODEL homology models.
+    # The API can also return experimental PDB entries; those were not part
+    # of the previous MOLDOCK result list.
+    structures = []
+    for item in raw_structures:
+        if not isinstance(item, dict):
+            continue
+        normalized = _normalize_structure(item)
+        if not normalized:
+            continue
+        provider = normalized["provider"].replace("-", "").replace("_", "").lower()
+        if provider == "swissmodel":
+            structures.append(normalized)
     return {
         "accession": accession,
         "entry_url": f"{_SWISSMODEL_BASE}/repository/uniprot/{accession}",
